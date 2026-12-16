@@ -126,8 +126,9 @@ export function buildCap() {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying float vIn; varying vec3 vObj; varying vec2 vMUv; uniform sampler2D tMesh; uniform vec3 uMeshColor; uniform vec3 uBtn; uniform float uBand;
 float capTheta() { return abs(atan(vObj.x - uBtn.x, vObj.z - uBtn.z)); } // angle autour du bouton : les coutures partent toutes du bouton
+float seamAt(float y) { return mix(1.24, 0.88, smoothstep(40.0, 118.0, y)); } // la couture part du bouton et s'écarte vers le bas
 float capMesh() {
-  float m = step(${SEAM.toFixed(3)}, capTheta());
+  float m = step(seamAt(vObj.y), capTheta());
   m *= 1.0 - step(0.5, vIn) * step(vObj.y, 30.0);                                                         // bandeau et doublure (côté intérieur) : pleins, visibles à travers le filet
   m *= 1.0 - step(vObj.y, uBand);
   m *= 1.0 - step(abs(vObj.x), 34.0) * step(vObj.z, -118.0) * step(vObj.y, 46.0);        // languette arrière pleine
@@ -141,9 +142,9 @@ if (isM > 0.5) { // filet trucker : mailles en quinconce, rangées horizontales
   float hole = 1.0 - (q.x * q.x / 0.13 + q.y * q.y / 0.11); // ellipse plus large que haute
   if (hole > 0.0 && fwidth(vMUv.y) < 0.35) discard; }
 diffuseColor.rgb = mix(diffuseColor.rgb, uMeshColor, isM);
-float sd = abs(capTheta() - ${(SEAM - 0.03).toFixed(3)});
+float sd = abs(capTheta() - (seamAt(vObj.y) - 0.03));
 diffuseColor.rgb *= 1.0 - 0.35 * (1.0 - isM) * step(uBand, vObj.y) * step(uBtn.z + 8.0, vObj.z) * (1.0 - smoothstep(0.0, 0.8, abs(vObj.x - uBtn.x))); // couture centrale
-diffuseColor.rgb *= 1.0 - 0.32 * (1.0 - isM) * (1.0 - smoothstep(0.0, 0.006, sd)) * step(${SEAM.toFixed(3)} - 0.2, capTheta());`);
+diffuseColor.rgb *= 1.0 - 0.32 * (1.0 - isM) * (1.0 - smoothstep(0.0, 0.006, sd)) * step(seamAt(vObj.y) - 0.2, capTheta());`);
   };
   let bodyMesh = null, cur = CAP_COLORS[0];
 
@@ -167,7 +168,11 @@ diffuseColor.rgb *= 1.0 - 0.32 * (1.0 - isM) * (1.0 - smoothstep(0.0, 0.006, sd)
     // surfaces « intérieures » (bandeau, doublure) : plus proches de l'axe que la coque extérieure à la même hauteur et au même angle
     const NA = 720, maxR = new Float32Array(NA * 140), bxy = [0, 0];
     let by = -1e9; for (let t = 0; t < P.length; t += 3) if (P[t+1] > by) by = P[t+1];
-    let bx = 0, bz = 0, bn = 0; for (let t = 0; t < P.length; t += 3) if (P[t+1] > by - 3) { bx += P[t]; bz += P[t+2]; bn++; }
+    // le bouton = le plus petit amas de points hauts (la crête du panneau avant est plus étalée)
+    const top = []; for (let t = 0; t < P.length; t += 3) if (P[t+1] > by - 1.5) top.push([P[t], P[t+2]]); top.sort((a, b) => a[1] - b[1]);
+    const cl = [[top[0]]]; for (let k = 1; k < top.length; k++) { if (top[k][1] - top[k-1][1] > 8) cl.push([]); cl[cl.length - 1].push(top[k]); }
+    cl.sort((a, b) => (a[a.length-1][1] - a[0][1]) - (b[b.length-1][1] - b[0][1]));
+    let bx = 0, bz = 0, bn = 0; for (const q of cl[0]) { bx += q[0]; bz += q[1]; bn++; }
     U.uBtn.value.set(bx / bn, by, bz / bn); bxy[0] = bx / bn; bxy[1] = bz / bn;
     { const bin = (x, y, z) => { const a = Math.atan2(x - bxy[0], z - bxy[1]); return [Math.min(NA - 1, Math.floor((a + Math.PI) / (2 * Math.PI) * NA)), Math.max(0, Math.min(139, Math.floor(y)))]; };
       for (let t = 0; t < P.length; t += 3) { const [ia, iy] = bin(P[t], P[t+1], P[t+2]); const r = Math.hypot(P[t] - bxy[0], P[t+2] - bxy[1]); if (r > maxR[ia * 140 + iy]) maxR[ia * 140 + iy] = r; }
