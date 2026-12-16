@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { buildCap, CAP_COLORS, PATCH, surfaceAt } from './cap.js';
 import { FAMILIES, TAGS, TAG_BY_ID, TAG_SIZE, loadTagData, tagGeometries, tagTris, SCALE } from './tags.js';
 import { PRESETS, colorName, assignExtruders } from './colors.js';
@@ -10,6 +9,7 @@ const MAX_TAGS = PATCH.cols * PATCH.rows;
 const PITCH_U = 23.5, PITCH_V = 14; // 4 × 23,5 = 94 mm et 4 × 14 = 56 mm : tient dans la zone velcro 95 × 60 mm (tag 22 × 12 mm)
 const $ = s => document.querySelector(s);
 const KEY = 'casquette-tags-v1';
+const BG_ROT = 3.3;
 
 // ---------------- état ----------------
 const defFam = () => Object.fromEntries(FAMILIES.map(f => [f, { plate: '#16171a', text: '#f2f2f0' }]));
@@ -36,14 +36,15 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#15130f'); scene.environmentIntensity = 0.8; scene.backgroundBlurriness = 0.06; scene.backgroundIntensity = 0.75;
-const loadEnv = () => new Promise(res => new RGBELoader().load('/env/studio.hdr', tex => { tex.mapping = THREE.EquirectangularReflectionMapping; scene.environment = tex; scene.background = tex; res(); }, undefined, () => res()));
-const camera = new THREE.PerspectiveCamera(32, 1, 5, 3000);
+scene.background = new THREE.Color('#15130f'); scene.environmentIntensity = 2.0; scene.backgroundBlurriness = 0.035; scene.backgroundIntensity = 1;
+const loadEnv = () => new Promise(res => new THREE.TextureLoader().load('/env/plateau.jpg', tex => { tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace; scene.environment = tex; scene.background = tex; res(); }, undefined, () => res()));
+scene.backgroundRotation.y = BG_ROT; scene.environmentRotation.y = BG_ROT;
+const camera = new THREE.PerspectiveCamera(40, 1, 5, 3000);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.minDistance = 90; controls.maxDistance = 900; controls.maxPolarAngle = Math.PI * 0.62; controls.enablePan = false;
-const key = new THREE.DirectionalLight('#fff', 2.0); key.position.set(180, 320, 260); key.castShadow = true;
+const key = new THREE.DirectionalLight('#ffe9d2', 0.9); key.position.set(180, 320, 260); key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -220, right: 220, top: 220, bottom: -220, near: 50, far: 900 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.6;
-scene.add(key, new THREE.DirectionalLight('#9ec5ff', 0.5).translateX(-300).translateY(100).translateZ(100));
+scene.add(key, new THREE.DirectionalLight('#9ec5ff', 0.15).translateX(-300).translateY(100).translateZ(100));
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.ShadowMaterial({ opacity: 0.4 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -14; ground.receiveShadow = true; scene.add(ground);
 
@@ -53,8 +54,8 @@ const tagGroup = new THREE.Group(); scene.add(tagGroup);
 // matériaux par famille (partagés entre tous les tags de la famille)
 const famMats = {};
 const famMat = f => famMats[f] ||= {
-  plate: new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.0 }),
-  text: new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.0 }),
+  plate: new THREE.MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.35 }),
+  text: new THREE.MeshPhysicalMaterial({ roughness: 0.38, clearcoat: 0.35, clearcoatRoughness: 0.35 }),
 };
 function refreshColors() {
   for (const f of FAMILIES) { const m = famMat(f); m.plate.color.set(state.fam[f].plate); m.text.color.set(state.fam[f].text); }

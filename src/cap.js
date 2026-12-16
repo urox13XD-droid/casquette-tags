@@ -128,9 +128,9 @@ export function buildCap() {
   const crownTex = crownStitchTex(), brimTex = brimStitchTex(), crownCamo = camoTex(false), brimCamo = camoTex(true);
   crownCamo.repeat.set(2, 1); const alpha = meshAlpha();
   const mats = {
-    crown: new THREE.MeshPhysicalMaterial({ roughness: 0.92, sheen: 1, sheenRoughness: 0.6, bumpMap: bump, bumpScale: 0.9, map: crownTex, side: THREE.FrontSide }),
+    crown: new THREE.MeshPhysicalMaterial({ roughness: 0.8, sheen: 1, sheenRoughness: 0.45, sheenColor: new THREE.Color('#ffffff'), bumpMap: bump, bumpScale: 0.9, map: crownTex, side: THREE.FrontSide }),
     lining: new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.BackSide }),
-    brim: new THREE.MeshPhysicalMaterial({ roughness: 0.8, sheen: 0.6, sheenRoughness: 0.6, map: brimTex, side: THREE.FrontSide }),
+    brim: new THREE.MeshPhysicalMaterial({ roughness: 0.62, sheen: 0.6, sheenRoughness: 0.5, clearcoat: 0.15, clearcoatRoughness: 0.5, map: brimTex, side: THREE.FrontSide }),
     under: new THREE.MeshStandardMaterial({ roughness: 0.9 }),
     edge: new THREE.MeshStandardMaterial({ roughness: 0.8 }),
     band: new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }),

@@ -32,4 +32,4 @@ Le script sépare la plaque (z ≤ 2 mm) du texte (z > 2 mm) et referme chaque p
 
 ## Fond et lumière
 
-Fond de plateau : HDRI « Ferndale Studio 03 » (Poly Haven, licence CC0, Dimitrios Savva / Greg Zaal), `public/env/studio.hdr`.
+Fond : panorama 360° de plateau de tournage fourni par le client (`public/env/plateau.jpg`).
