@@ -122,14 +122,14 @@ export function buildCap() {
   body.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj; varying vec2 vMUv;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vMUv = uv * vec2(42.0, 26.0);');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vMUv = uv * vec2(54.0, 33.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vObj; varying vec2 vMUv; uniform sampler2D tMesh; uniform vec3 uMeshColor; uniform vec3 uBtn;
 float capTheta() { return abs(atan(vObj.x, (vObj.z - ${CZ.toFixed(1)}) * ${ZS.toFixed(4)})); }
 float capMesh() {
   float m = step(${SEAM.toFixed(3)}, capTheta());
   m *= 1.0 - step(vObj.y, 44.0) * step(10.0, vObj.z);                                   // visière
-  m *= 1.0 - step(length(vObj.xz - uBtn.xz), 14.0) * step(uBtn.y - 14.0, vObj.y);         // bouton
+  m *= 1.0 - step(length(vObj.xz - uBtn.xz), 19.0) * step(uBtn.y - 22.0, vObj.y);         // bouton
   m *= 1.0 - step(abs(vObj.x), 34.0) * step(vObj.z, -118.0) * step(vObj.y, 46.0);        // languette arrière pleine
   return m;
 }`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor *= (1.0 - isM); material.roughness = mix(material.roughness, 1.0, isM);')
