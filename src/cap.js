@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export const CAP_COLORS = [
   { id: 'noir',   name: 'Noir',        hex: '#1b1c1f', lining: '#0e0e10' },
   { id: 'marine', name: 'Bleu marine', hex: '#1f3358', lining: '#14203a' },
-  { id: 'sable',  name: 'Sable',       hex: '#c9b48a', lining: '#a99468' },
+  { id: 'sable',  name: 'Sable',       hex: '#b8a273', lining: '#8f7b52' },
 ];
 
 export const PATCH = { w: 95, h: 60, cols: 4, rows: 4 };
