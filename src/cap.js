@@ -54,15 +54,31 @@ function canvasTex(w, h, draw, srgb = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-function twillBump() {
-  return canvasTex(128, 128, (g, w, h) => {
-    g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
-    for (let y = -h; y < h * 2; y += 8) { g.strokeStyle = '#d0d0d0'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y + w); g.stroke(); }
-    for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(${Math.random() > .5 ? 255 : 0},${Math.random() > .5 ? 255 : 0},0,0.05)`; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
-  }, false);
+// Tissu sergé (twill) : fils chaîne/trame 2/2, profil arrondi par fil, légère irrégularité. Renvoie [hauteur, albedo]
+const THREAD = 6; // px par fil (tuile 96 px = 16 fils)
+function weaveCanvas(kind) {
+  const N = 96, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const th = []; for (let i = 0; i < 16 * 16; i++) th.push(0.85 + rnd() * 0.3); // épaisseur/teinte propre à chaque croisement
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const tx = Math.floor(x / THREAD), ty = Math.floor(y / THREAD), fx = (x % THREAD + 0.5) / THREAD, fy = (y % THREAD + 0.5) / THREAD;
+    const warpOver = ((tx - ty) % 4 + 4) % 4 < 2;                       // sergé 2/2 : diagonale
+    const across = warpOver ? Math.sin(fx * Math.PI) : Math.sin(fy * Math.PI); // bombé du fil
+    const along = warpOver ? 0.75 + 0.25 * Math.sin(fy * Math.PI) : 0.75 + 0.25 * Math.sin(fx * Math.PI);
+    let h = Math.pow(across, 0.7) * along * th[ty * 16 + tx];
+    h = Math.min(1, h + (rnd() - 0.5) * 0.08);
+    const v = kind === 'bump' ? h * 255 : (222 + h * 33);
+    const k = (y * N + x) * 4; im.data[k] = im.data[k+1] = im.data[k+2] = v; im.data[k+3] = 255;
+  }
+  g.putImageData(im, 0, 0); return c;
+}
+function weaveTex(kind, srgb) { const t = new THREE.CanvasTexture(weaveCanvas(kind)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
+function fuzzBump() { // velcro côté crochets/boucles : bruit fin
+  return canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 5000; i++) { const v = 90 + Math.random() * 150; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }, false);
 }
 function camoBase(g, w, h) { // camouflage « woodland » : taches organiques lissées
-  g.fillStyle = '#5d6a3c'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#66773e'; g.fillRect(0, 0, w, h);
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const blob = (x, y, r) => {
     const n = 9, pts = [];
@@ -71,12 +87,15 @@ function camoBase(g, w, h) { // camouflage « woodland » : taches organiques li
     for (let k = 0; k < n; k++) { const c = pts[k], e = m(pts[k], pts[(k + 1) % n]); g.quadraticCurveTo(c[0], c[1], e[0], e[1]); }
     g.closePath(); g.fill();
   };
-  const layers = [['#3b4627', 22, 46], ['#8c8a58', 16, 34], ['#4a3a26', 14, 30], ['#1f1f18', 12, 26]];
+  const layers = [['#2f3d1c', 22, 46], ['#a09d5e', 16, 34], ['#5b4326', 14, 30], ['#14140e', 12, 26]];
   for (const [col, n, r] of layers) { g.fillStyle = col; for (let i = 0; i < n; i++) { const x = rnd() * w, y = rnd() * h; for (const dx of [-w, 0, w]) blob(x + dx, y, r * (0.7 + rnd() * 0.6)); } }
 }
-function camoTex(brim) {
-  return canvasTex(1024, brim ? 256 : 512, (g, w, h) => { camoBase(g, w, h);
-    if (brim) { g.strokeStyle = 'rgba(0,0,0,0.28)'; g.lineWidth = 2; g.setLineDash([9, 7]); for (const v of [0.84, 0.88, 0.92, 0.96]) { g.beginPath(); g.moveTo(0, v * h); g.lineTo(w, v * h); g.stroke(); } } });
+function camoTex() { // 2048 × 1024 px pour 190 × 95 mm : bords nets, armure sergé incrustée
+  return canvasTex(2048, 1024, (g, w, h) => {
+    g.save(); g.scale(2, 2); camoBase(g, 1024, 512); g.restore();
+    const wv = weaveCanvas('albedo'); const pat = g.createPattern(wv, 'repeat'); const sc = 13 / THREAD; // fil ≈ 1,2 mm
+    g.save(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.4; g.scale(sc, sc); g.fillStyle = pat; g.fillRect(0, 0, w / sc, h / sc); g.restore();
+  });
 }
 
 function meshAlpha() { // filet de casquette trucker : mailles losange, fils épais
@@ -92,16 +111,18 @@ const SEAM = 1.12, CZ = -45, ZS = 86 / 105; // couture de la face avant (angle a
 
 export function buildCap() {
   const root = new THREE.Group();
-  const bump = twillBump(); bump.repeat.set(70, 35);
-  const camo = camoTex(false);
-  const body = new THREE.MeshPhysicalMaterial({ roughness: 0.82, sheen: 1, sheenRoughness: 0.45, sheenColor: new THREE.Color('#ffffff'), bumpMap: bump, bumpScale: 0.7 });
-  const velcro = new THREE.MeshStandardMaterial({ color: '#808080', roughness: 1, bumpMap: bump, bumpScale: 2.4, alphaMap: roundedAlpha(), alphaTest: 0.5 });
+  const bump = weaveTex('bump', false); bump.repeat.set(190 / 19, 95 / 19);
+  const weave = weaveTex('albedo', true); weave.repeat.set(190 / 19, 95 / 19);
+  const camo = camoTex();
+  const body = new THREE.MeshPhysicalMaterial({ roughness: 0.82, sheen: 0.6, sheenRoughness: 0.4, sheenColor: new THREE.Color('#ffffff'), bumpMap: bump, bumpScale: 1.6 });
+  const fuzz = fuzzBump(); fuzz.repeat.set(40, 24);
+  const velcro = new THREE.MeshStandardMaterial({ color: '#808080', roughness: 1, bumpMap: fuzz, bumpScale: 2.6, alphaMap: roundedAlpha(), alphaTest: 0.5 });
   const U = { tMesh: { value: meshAlpha() }, uMeshColor: { value: new THREE.Color('#121212') }, uBtn: { value: new THREE.Vector3(0, 125, -45) } };
   body.side = THREE.DoubleSide;
   body.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj; varying vec2 vMUv;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vMUv = uv * vec2(28.0, 14.0);');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vMUv = uv * vec2(42.0, 26.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vObj; varying vec2 vMUv; uniform sampler2D tMesh; uniform vec3 uMeshColor; uniform vec3 uBtn;
 float capTheta() { return abs(atan(vObj.x, (vObj.z - ${CZ.toFixed(1)}) * ${ZS.toFixed(4)})); }
@@ -114,8 +135,10 @@ float capMesh() {
 }`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor *= (1.0 - isM); material.roughness = mix(material.roughness, 1.0, isM);')
       .replace('#include <map_fragment>', `#include <map_fragment>
 float isM = capMesh();
-if (isM > 0.5) { float d1 = abs(fract(vMUv.x + vMUv.y) - 0.5), d2 = abs(fract(vMUv.x - vMUv.y) - 0.5), fw = fwidth(vMUv.x + vMUv.y);
-  if (min(d1, d2) > 0.17 && fw < 0.5) discard; }
+if (isM > 0.5) { // filet trucker : mailles en quinconce, rangées horizontales
+  float row = floor(vMUv.y); vec2 q = vec2(fract(vMUv.x + 0.5 * mod(row, 2.0)) - 0.5, fract(vMUv.y) - 0.5);
+  float hole = 1.0 - (q.x * q.x / 0.13 + q.y * q.y / 0.11); // ellipse plus large que haute
+  if (hole > 0.0 && fwidth(vMUv.y) < 0.35) discard; }
 diffuseColor.rgb = mix(diffuseColor.rgb, uMeshColor, isM);
 float sd = abs(capTheta() - ${(SEAM - 0.03).toFixed(3)});
 diffuseColor.rgb *= 1.0 - 0.32 * (1.0 - isM) * (1.0 - smoothstep(0.0, 0.006, sd)) * step(${SEAM.toFixed(3)} - 0.2, capTheta());`);
@@ -139,8 +162,9 @@ diffuseColor.rgb *= 1.0 - 0.32 * (1.0 - isM) * (1.0 - smoothstep(0.0, 0.006, sd)
         const [a, b] = az >= ax && az >= ay ? [x, y] : ax >= ay ? [z, y] : [x, z]; uv[(t/3+k)*2] = a / 190; uv[(t/3+k)*2+1] = b / 95; }
     }
     ng.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    let by = -1e9, bx = 0, bz = 0; for (let t = 0; t < P.length; t += 3) if (P[t+1] > by) { by = P[t+1]; bx = P[t]; bz = P[t+2]; }
-    U.uBtn.value.set(bx, by, bz);
+    let by = -1e9; for (let t = 0; t < P.length; t += 3) if (P[t+1] > by) by = P[t+1];
+    let bx = 0, bz = 0, bn = 0; for (let t = 0; t < P.length; t += 3) if (P[t+1] > by - 3) { bx += P[t]; bz += P[t+2]; bn++; }
+    U.uBtn.value.set(bx / bn, by, bz / bn); console.log('bouton', bx / bn, by, bz / bn);
     bodyMesh = new THREE.Mesh(ng, body); bodyMesh.castShadow = true; bodyMesh.receiveShadow = true; root.add(bodyMesh);
   });
 
@@ -157,7 +181,7 @@ diffuseColor.rgb *= 1.0 - 0.32 * (1.0 - isM) * (1.0 - smoothstep(0.0, 0.006, sd)
   root.add(patch);
 
   function setColor(def) {
-    cur = def; body.color.set(def.hex); body.map = def.camo ? camo : null; body.needsUpdate = true;
+    cur = def; body.color.set(def.hex); body.map = def.camo ? camo : weave; body.needsUpdate = true;
     velcro.color.set(def.velcro); U.uMeshColor.value.set(def.mesh);
   }
   setColor(cur);
