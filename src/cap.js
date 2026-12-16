@@ -117,7 +117,7 @@ export function buildCap() {
   const body = new THREE.MeshPhysicalMaterial({ roughness: 0.82, sheen: 0.6, sheenRoughness: 0.4, sheenColor: new THREE.Color('#ffffff'), bumpMap: bump, bumpScale: 1.6 });
   const fuzz = fuzzBump(); fuzz.repeat.set(40, 24);
   const velcro = new THREE.MeshStandardMaterial({ color: '#808080', roughness: 1, bumpMap: fuzz, bumpScale: 2.6, alphaMap: roundedAlpha(), alphaTest: 0.5 });
-  const U = { tMesh: { value: meshAlpha() }, uMeshColor: { value: new THREE.Color('#121212') }, uBtn: { value: new THREE.Vector3(0, 125, -45) }, uBand: { value: 6 } };
+  const U = { tMesh: { value: meshAlpha() }, uMeshColor: { value: new THREE.Color('#121212') }, uBtn: { value: new THREE.Vector3(0, 125, -45) }, uBand: { value: 0 } };
   body.side = THREE.DoubleSide;
   body.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
@@ -129,9 +129,8 @@ float capTheta() { return abs(atan(vObj.x - uBtn.x, vObj.z - uBtn.z)); } // angl
 float seamAt(float y) { return mix(1.24, 0.88, smoothstep(40.0, 118.0, y)); } // la couture part du bouton et s'écarte vers le bas
 float capMesh() {
   float m = step(seamAt(vObj.y), capTheta());
-  m *= 1.0 - step(0.5, vIn) * step(vObj.y, 30.0);                                                         // bandeau et doublure (côté intérieur) : pleins, visibles à travers le filet
   m *= 1.0 - step(vObj.y, uBand);
-  m *= 1.0 - step(abs(vObj.x), 34.0) * step(vObj.z, -118.0) * step(vObj.y, 46.0);        // languette arrière pleine
+  m *= 1.0 - step(abs(vObj.x), 27.0) * step(vObj.z, -147.0) * step(vObj.y, 52.0);        // languette arrière pleine
   m *= 1.0 - step(length(vObj.xz - uBtn.xz), 12.0) * step(uBtn.y - 16.0, vObj.y);         // bouton
   return m;
 }`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor *= (1.0 - isM); material.roughness = mix(material.roughness, 1.0, isM);')
@@ -146,7 +145,8 @@ float sd = abs(capTheta() - (seamAt(vObj.y) - 0.03));
 diffuseColor.rgb *= 1.0 - 0.35 * (1.0 - isM) * step(uBand, vObj.y) * step(uBtn.z + 8.0, vObj.z) * (1.0 - smoothstep(0.0, 0.8, abs(vObj.x - uBtn.x))); // couture centrale
 diffuseColor.rgb *= 1.0 - 0.32 * (1.0 - isM) * (1.0 - smoothstep(0.0, 0.006, sd)) * step(seamAt(vObj.y) - 0.2, capTheta());`);
   };
-  let bodyMesh = null, cur = CAP_COLORS[0];
+  let bodyMesh = null, band = null, cur = CAP_COLORS[0];
+  const bandMat = new THREE.MeshStandardMaterial({ roughness: 0.95, side: THREE.DoubleSide, map: weave, bumpMap: bump, bumpScale: 1.2 });
 
   // modèle : chargement + UV planaires (par triangle, selon l'axe dominant de la normale) pour le camouflage et le grain du tissu
   const ready = fetch('/cap.bin').then(r => r.arrayBuffer()).then(buf => {
@@ -178,7 +178,16 @@ diffuseColor.rgb *= 1.0 - 0.32 * (1.0 - isM) * (1.0 - smoothstep(0.0, 0.006, sd)
       for (let t = 0; t < P.length; t += 3) { const [ia, iy] = bin(P[t], P[t+1], P[t+2]); const r = Math.hypot(P[t] - bxy[0], P[t+2] - bxy[1]); if (r > maxR[ia * 140 + iy]) maxR[ia * 140 + iy] = r; }
       const aIn = new Float32Array(P.length / 3);
       for (let t = 0; t < P.length; t += 9) { let inn = 0; for (let k = 0; k < 3; k++) { const x = P[t+k*3], y = P[t+k*3+1], z = P[t+k*3+2]; const [ia, iy] = bin(x, y, z); let mx = 0; for (let d = -1; d <= 1; d++) mx = Math.max(mx, maxR[((ia + d + NA) % NA) * 140 + iy]); if (Math.hypot(x - bxy[0], z - bxy[1]) < mx - 2.5) inn += 1; } const f = inn >= 2 ? 1 : 0; aIn[t/3] = aIn[t/3+1] = aIn[t/3+2] = f; }
-      ng.setAttribute('aIn', new THREE.BufferAttribute(aIn, 1)); } console.log('bouton', bx / bn, by, bz / bn);
+      ng.setAttribute('aIn', new THREE.BufferAttribute(aIn, 1));
+      // bandeau intérieur en tissu, opaque, qui suit le profil de la coque (sauf à l'avant où le coton est déjà plein)
+      const YR = [1, 5, 9, 13, 17, 21, 25, 29], pos2 = [], uv2 = [], idx2 = [], keep = [];
+      for (let i = 0; i < NA; i++) { const a = -Math.PI + (i + 0.5) / NA * 2 * Math.PI; if (Math.abs(a) < 1.15) { keep.push(-1); continue; }
+        let r = 1e9; for (let d = -12; d <= 12; d++) for (let y = 4; y <= 29; y += 5) { const m = maxR[((i + d + NA) % NA) * 140 + y]; if (m > 20) r = Math.min(r, m); }
+        r -= 4.5; keep.push(pos2.length / 3 / YR.length);
+        for (const y of YR) { pos2.push(bxy[0] + r * Math.sin(a), y, bxy[1] + r * Math.cos(a)); uv2.push(a * r / 190, y / 95); } }
+      for (let i = 0; i < NA - 1; i++) if (keep[i] >= 0 && keep[i + 1] >= 0) for (let j = 0; j < YR.length - 1; j++) { const a0 = keep[i] * YR.length + j, a1 = keep[i + 1] * YR.length + j; idx2.push(a0, a1, a0 + 1, a1, a1 + 1, a0 + 1); }
+      const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(pos2, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(uv2, 2)); g2.setIndex(idx2); g2.computeVertexNormals();
+      band = new THREE.Mesh(g2, bandMat); band.receiveShadow = true; root.add(band); } console.log('bouton', bx / bn, by, bz / bn);
     bodyMesh = new THREE.Mesh(ng, body); bodyMesh.castShadow = true; bodyMesh.receiveShadow = true; root.add(bodyMesh);
   });
 
@@ -195,7 +204,7 @@ diffuseColor.rgb *= 1.0 - 0.32 * (1.0 - isM) * (1.0 - smoothstep(0.0, 0.006, sd)
   root.add(patch);
 
   function setColor(def) {
-    cur = def; body.color.set(def.hex); body.map = def.camo ? camo : weave; body.needsUpdate = true;
+    cur = def; body.color.set(def.hex); body.map = def.camo ? camo : weave; body.needsUpdate = true; bandMat.color.set(def.camo ? def.lining : def.hex);
     velcro.color.set(def.velcro); U.uMeshColor.value.set(def.mesh);
   }
   setColor(cur);
