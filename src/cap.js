@@ -126,7 +126,7 @@ export function buildCap() {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying float vIn; varying vec3 vObj; varying vec2 vMUv; uniform sampler2D tMesh; uniform vec3 uMeshColor; uniform vec3 uBtn; uniform float uBand;
 float capTheta() { return abs(atan(vObj.x - uBtn.x, vObj.z - uBtn.z)); } // angle autour du bouton : les coutures partent toutes du bouton
-float seamAt(float y) { return clamp(0.97 + 0.0045 * (y - 6.0), 0.97, 1.55); } // couture rectiligne : du bas du panneau jusqu'au milieu du bouton, de chaque côté
+float seamAt(float y) { return clamp(0.87 + 0.0045 * (y - 6.0), 0.87, 1.45); } // couture rectiligne : du bas du panneau jusqu'au milieu du bouton, de chaque côté
 float capMesh() {
   float m = step(seamAt(vObj.y), capTheta());
   m *= 1.0 - step(vObj.y, uBand);
