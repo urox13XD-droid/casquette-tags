@@ -107,7 +107,7 @@ function meshAlpha() { // filet de casquette trucker : mailles losange, fils ép
 function roundedAlpha() { // zone velcro : rectangle aux coins arrondis
   return canvasTex(256, 168, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; const r = 20; g.beginPath(); g.roundRect(2, 2, w - 4, h - 4, r); g.fill(); }, false);
 }
-const SEAM = 1.12, CZ = -45, ZS = 86 / 105; // couture de la face avant (angle autour de l'axe vertical), centre de la calotte
+const SEAM = 0.93, CZ = -45, ZS = 86 / 105; // couture de la face avant (angle autour de l'axe vertical), centre de la calotte
 
 export function buildCap() {
   const root = new THREE.Group();
@@ -125,11 +125,11 @@ export function buildCap() {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vMUv = uv * vec2(54.0, 33.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vObj; varying vec2 vMUv; uniform sampler2D tMesh; uniform vec3 uMeshColor; uniform vec3 uBtn; uniform float uBand;
-float capTheta() { return abs(atan(vObj.x, (vObj.z - ${CZ.toFixed(1)}) * ${ZS.toFixed(4)})); }
+float capTheta() { return abs(atan(vObj.x - uBtn.x, vObj.z - uBtn.z)); } // angle autour du bouton : les coutures partent toutes du bouton
 float capMesh() {
   float m = step(${SEAM.toFixed(3)}, capTheta());
   m *= 1.0 - step(vObj.y, uBand);                                                      // bandeau intérieur + bord de visière : plein sur tout le pourtour
-  m *= 1.0 - step(length(vObj.xz - uBtn.xz), 19.0) * step(uBtn.y - 22.0, vObj.y);         // bouton
+  m *= 1.0 - step(length(vObj.xz - uBtn.xz), 12.0) * step(uBtn.y - 16.0, vObj.y);         // bouton
   return m;
 }`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor *= (1.0 - isM); material.roughness = mix(material.roughness, 1.0, isM);')
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -140,6 +140,7 @@ if (isM > 0.5) { // filet trucker : mailles en quinconce, rangées horizontales
   if (hole > 0.0 && fwidth(vMUv.y) < 0.35) discard; }
 diffuseColor.rgb = mix(diffuseColor.rgb, uMeshColor, isM);
 float sd = abs(capTheta() - ${(SEAM - 0.03).toFixed(3)});
+diffuseColor.rgb *= 1.0 - 0.35 * (1.0 - isM) * step(uBand, vObj.y) * step(uBtn.z + 8.0, vObj.z) * (1.0 - smoothstep(0.0, 0.8, abs(vObj.x - uBtn.x))); // couture centrale
 diffuseColor.rgb *= 1.0 - 0.32 * (1.0 - isM) * (1.0 - smoothstep(0.0, 0.006, sd)) * step(${SEAM.toFixed(3)} - 0.2, capTheta());`);
   };
   let bodyMesh = null, cur = CAP_COLORS[0];
