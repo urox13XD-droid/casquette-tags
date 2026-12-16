@@ -8,15 +8,15 @@ export const CAP_COLORS = [
   { id: 'olive', name: 'Vert olive',   hex: '#4a4d38', mesh: '#4a4d38', lining: '#33362a' },
 ];
 
-export const PATCH = { w: 95, h: 60, cols: 4, rows: 4, off: 14 }; // off : décalage vers la droite (mm), comme sur la casquette réelle
+export const PATCH = { w: 95, h: 60, cols: 4, rows: 4, off: 8 }; // off : décalage vers la droite (mm), comme sur la casquette réelle
 
-const A = 84, B = 98, H = 98, N = 3.2;   // demi-largeur, demi-profondeur, hauteur, exposant superellipse
+const A = 96, B = 100, H = 94, N = 4;   // demi-largeur, demi-profondeur, hauteur, exposant superellipse
 const PHI0 = 0.52;                        // élévation du centre de la zone velcro
 const sgnp = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
 
 export function crownPoint(theta, phi) {
   const s = Math.sin(theta), c = Math.cos(theta);
-  const k = Math.pow(Math.cos(phi), 0.62);
+  const k = Math.pow(Math.cos(phi), 0.7);
   return new THREE.Vector3(A * sgnp(s, 2 / N) * k, H * Math.sin(phi), B * sgnp(c, 2 / N) * k - 18 * Math.pow(Math.sin(phi), 2));
 }
 
@@ -91,14 +91,18 @@ function crownStitchTex() { // surpiqûres de part et d'autre des jonctions de l
     for (const c of STITCH_U) for (const off of [-0.008, 0.008]) { const x = (((c + off) % 1) + 1) % 1 * w; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
   });
 }
-function camoBase(g, w, h) {
-  g.fillStyle = '#6b7448'; g.fillRect(0, 0, w, h);
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const layers = [['#3f4a2b', 60], ['#8a8a5a', 44], ['#2b2a1f', 40], ['#4b3a26', 26]];
-  for (const [col, n] of layers) { g.fillStyle = col;
-    for (let i = 0; i < n; i++) { const x = rnd() * w, y = rnd() * h, r = 30 + rnd() * 70; g.beginPath();
-      for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI * 2, rr = r * (0.55 + rnd() * 0.7) * (k % 2 ? 1.3 : 0.8); const px = x + Math.cos(a) * rr * 1.5, py = y + Math.sin(a) * rr * 0.8; k ? g.lineTo(px, py) : g.moveTo(px, py); }
-      g.closePath(); g.fill(); } }
+function camoBase(g, w, h) { // camouflage « woodland » : taches organiques lissées
+  g.fillStyle = '#5d6a3c'; g.fillRect(0, 0, w, h);
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const blob = (x, y, r) => {
+    const n = 9, pts = [];
+    for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, rr = r * (0.6 + rnd() * 0.7); pts.push([x + Math.cos(a) * rr * 1.7, y + Math.sin(a) * rr * 0.75]); }
+    g.beginPath(); const m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let st = m(pts[n - 1], pts[0]); g.moveTo(st[0], st[1]);
+    for (let k = 0; k < n; k++) { const c = pts[k], e = m(pts[k], pts[(k + 1) % n]); g.quadraticCurveTo(c[0], c[1], e[0], e[1]); }
+    g.closePath(); g.fill();
+  };
+  const layers = [['#3b4627', 22, 46], ['#8c8a58', 16, 34], ['#4a3a26', 14, 30], ['#1f1f18', 12, 26]];
+  for (const [col, n, r] of layers) { g.fillStyle = col; for (let i = 0; i < n; i++) { const x = rnd() * w, y = rnd() * h; for (const dx of [-w, 0, w]) blob(x + dx, y, r * (0.7 + rnd() * 0.6)); } }
 }
 function camoTex(brim) {
   return canvasTex(1024, brim ? 256 : 512, (g, w, h) => { camoBase(g, w, h);
@@ -122,7 +126,7 @@ export function buildCap() {
   const root = new THREE.Group();
   const bump = twillBump(); bump.repeat.set(70, 28);
   const crownTex = crownStitchTex(), brimTex = brimStitchTex(), crownCamo = camoTex(false), brimCamo = camoTex(true);
-  crownCamo.repeat.set(3, 2); const alpha = meshAlpha();
+  crownCamo.repeat.set(2, 1); const alpha = meshAlpha();
   const mats = {
     crown: new THREE.MeshPhysicalMaterial({ roughness: 0.92, sheen: 1, sheenRoughness: 0.6, bumpMap: bump, bumpScale: 0.9, map: crownTex, side: THREE.FrontSide }),
     lining: new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.BackSide }),

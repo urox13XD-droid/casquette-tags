@@ -7,7 +7,7 @@ import { PRESETS, colorName, assignExtruders } from './colors.js';
 import { build3mf } from './export3mf.js';
 
 const MAX_TAGS = PATCH.cols * PATCH.rows;
-const PITCH_U = PATCH.w / PATCH.cols, PITCH_V = PATCH.h / PATCH.rows;
+const PITCH_U = 23.5, PITCH_V = 14; // 4 × 23,5 = 94 mm et 4 × 14 = 56 mm : tient dans la zone velcro 95 × 60 mm (tag 22 × 12 mm)
 const $ = s => document.querySelector(s);
 const KEY = 'casquette-tags-v1';
 
