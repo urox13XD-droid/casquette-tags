@@ -13,7 +13,7 @@ const KEY = 'casquette-tags-v1';
 
 // ---------------- état ----------------
 const defFam = () => Object.fromEntries(FAMILIES.map(f => [f, { plate: '#16171a', text: '#f2f2f0' }]));
-let state = { cap: 'noir', fam: defFam(), sel: [], open: [] };
+let state = { cap: 'kaki', fam: defFam(), sel: [], open: [] };
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { ...state, ...s, fam: { ...state.fam, ...s.fam }, sel: (s.sel || []).filter(x => TAG_BY_ID[x.id]) }; } catch {}
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
 const total = () => state.sel.reduce((n, s) => n + s.qty, 0);
@@ -30,7 +30,7 @@ scene.environmentIntensity = 0.55;
 const camera = new THREE.PerspectiveCamera(32, 1, 5, 3000);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.minDistance = 90; controls.maxDistance = 900; controls.maxPolarAngle = Math.PI * 0.62;
-const key = new THREE.DirectionalLight('#fff', 2.6); key.position.set(180, 320, 260); key.castShadow = true;
+const key = new THREE.DirectionalLight('#fff', 2.0); key.position.set(180, 320, 260); key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -220, right: 220, top: 220, bottom: -220, near: 50, far: 900 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.6;
 scene.add(key, new THREE.DirectionalLight('#9ec5ff', 0.5).translateX(-300).translateY(100).translateZ(100));
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.ShadowMaterial({ opacity: 0.28 }));
@@ -47,7 +47,8 @@ const famMat = f => famMats[f] ||= {
 };
 function refreshColors() {
   for (const f of FAMILIES) { const m = famMat(f); m.plate.color.set(state.fam[f].plate); m.text.color.set(state.fam[f].text); }
-  const def = CAP_COLORS.find(c => c.id === state.cap) || CAP_COLORS[0]; cap.setColor(def);
+  if (!CAP_COLORS.some(c => c.id === state.cap)) state.cap = CAP_COLORS[0].id;
+  const def = CAP_COLORS.find(c => c.id === state.cap); cap.setColor(def);
 }
 
 // instances développées (qty) dans l'ordre de sélection
@@ -58,7 +59,7 @@ function layoutTags() {
   const list = instances().slice(0, MAX_TAGS);
   const rows = []; for (let i = 0; i < list.length; i += PATCH.cols) rows.push(list.slice(i, i + PATCH.cols));
   rows.forEach((row, r) => row.forEach((t, c) => {
-    const u = (c - (row.length - 1) / 2) * PITCH_U, v = ((rows.length - 1) / 2 - r) * PITCH_V;
+    const u = PATCH.off + (c - (row.length - 1) / 2) * PITCH_U, v = ((rows.length - 1) / 2 - r) * PITCH_V;
     const s = surfaceAt(u, v, 0.8);
     const g = new THREE.Group();
     const geo = tagGeometries(t.id), m = famMat(t.family);
@@ -70,7 +71,7 @@ function layoutTags() {
 }
 
 // ---------------- caméra ----------------
-const patchC = () => surfaceAt(0, 0, 0);
+const patchC = () => surfaceAt(PATCH.off, 0, 0);
 const VIEWS = {
   front: () => ({ pos: [0, 90, 470], tgt: [0, 40, 0] }),
   three: () => ({ pos: [330, 170, 340], tgt: [0, 35, 10] }),
@@ -103,7 +104,7 @@ renderer.setAnimationLoop(() => {
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 3200); }
 
 function renderCaps() {
-  $('#caps').innerHTML = CAP_COLORS.map(c => `<button class="cap ${c.id === state.cap ? 'on' : ''}" data-id="${c.id}"><i style="background:${c.hex}"></i>${c.name}</button>`).join('');
+  $('#caps').innerHTML = CAP_COLORS.map(c => `<button class="cap ${c.id === state.cap ? 'on' : ''}" data-id="${c.id}"><i style="background:${c.sw || c.hex}"></i>${c.name}</button>`).join('');
   $('#caps').querySelectorAll('button').forEach(b => b.onclick = () => { state.cap = b.dataset.id; save(); refreshColors(); renderCaps(); });
 }
 
@@ -215,14 +216,14 @@ function recapRows() {
 }
 $('#exportCsv').onclick = () => {
   const { rows } = recapRows(); if (!rows.length) return toast('Aucun tag sélectionné');
-  const cap = CAP_COLORS.find(c => c.id === state.cap).name;
+  const cap = (CAP_COLORS.find(c => c.id === state.cap) || CAP_COLORS[0]).name;
   const csv = ['Casquette;Famille;Tag;Quantité;Couleur plaque;Couleur écriture;Extrudeur plaque;Extrudeur écriture',
     ...rows.map(r => [cap, r.famille, r.tag, r.qte, r.plaque, r.ecriture, r.ext_plaque, r.ext_ecriture].join(';'))].join('\n');
   download(`commande_tags_${stamp()}.csv`, '﻿' + csv, 'text/csv;charset=utf-8');
 };
 $('#exportTxt').onclick = () => {
   const { rows, plan } = recapRows(); if (!rows.length) return toast('Aucun tag sélectionné');
-  const cap = CAP_COLORS.find(c => c.id === state.cap).name;
+  const cap = (CAP_COLORS.find(c => c.id === state.cap) || CAP_COLORS[0]).name;
   const txt = [`RÉCAPITULATIF DE COMMANDE — ${new Date().toLocaleDateString('fr-FR')}`, `Casquette : ${cap}`, `Zone velcro : ${PATCH.w} × ${PATCH.h} mm — ${total()} tag(s) (22 × 12 × 3 mm)`, '',
     ...rows.map(r => `• ${r.tag} × ${r.qte}  —  plaque ${r.plaque}, écriture ${r.ecriture}`), '',
     'Extrudeurs :', ...plan.filaments.map((h, i) => `  ${i + 1} = ${colorName(h)} (${h})`),

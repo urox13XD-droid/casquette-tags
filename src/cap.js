@@ -2,12 +2,13 @@
 import * as THREE from 'three';
 
 export const CAP_COLORS = [
-  { id: 'noir',   name: 'Noir',        hex: '#1b1c1f', lining: '#0e0e10' },
-  { id: 'marine', name: 'Bleu marine', hex: '#1f3358', lining: '#14203a' },
-  { id: 'sable',  name: 'Sable',       hex: '#b8a273', lining: '#8f7b52' },
+  { id: 'kaki',  name: 'Beige / kaki', hex: '#b9a67b', mesh: '#b9a67b', lining: '#8d7c58' },
+  { id: 'camo',  name: 'Camouflage',   hex: '#ffffff', mesh: '#121212', lining: '#2c3320', camo: true, sw: 'linear-gradient(135deg,#4b5a34 0 35%,#1f1d18 35% 60%,#7c7f52 60%)' },
+  { id: 'noir',  name: 'Noir',         hex: '#1b1c1f', mesh: '#1b1c1f', lining: '#0e0e10' },
+  { id: 'olive', name: 'Vert olive',   hex: '#4a4d38', mesh: '#4a4d38', lining: '#33362a' },
 ];
 
-export const PATCH = { w: 95, h: 60, cols: 4, rows: 4 };
+export const PATCH = { w: 95, h: 60, cols: 4, rows: 4, off: 14 }; // off : décalage vers la droite (mm), comme sur la casquette réelle
 
 const A = 92, B = 100, H = 96, N = 2.6;   // demi-largeur, demi-profondeur, hauteur, exposant superellipse
 const PHI0 = 0.52;                        // élévation du centre de la zone velcro
@@ -52,9 +53,10 @@ function thetaAt(u, phi) { // angle pour une distance horizontale u (mm) à l'é
   }
   return Math.sign(u) * tab[tab.length - 1][1];
 }
+const SEAMS = [0.9, -0.9, 2.0, -2.0, Math.PI];
 const seamDepth = (theta, phi) => {
-  const seg = Math.PI / 3; let d = Math.abs(((theta % seg) + seg) % seg); d = Math.min(d, seg - d);
-  return 0.9 * Math.exp(-Math.pow((d * A * Math.cos(phi)) / 1.1, 2)) * (phi < 1.48 ? 1 : 0);
+  let d = 9; for (const sm of SEAMS) { let x = Math.abs(((theta - sm + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI); d = Math.min(d, x); }
+  return 0.7 * Math.exp(-Math.pow((d * A * Math.cos(phi)) / 1.1, 2)) * (phi < 1.48 ? 1 : 0);
 };
 function radialGroove(theta, phi) { return seamDepth(theta, phi); }
 
@@ -81,27 +83,46 @@ function twillBump() {
     for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(${Math.random() > .5 ? 255 : 0},${Math.random() > .5 ? 255 : 0},0,0.05)`; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
   }, false);
 }
-function crownStitchTex() { // couture apparente de part et d'autre de chaque jonction de panneaux
+const STITCH_U = [0.9 / (Math.PI * 2), -0.9 / (Math.PI * 2)];
+function crownStitchTex() { // surpiqûres de part et d'autre des jonctions de la face avant
   return canvasTex(2048, 512, (g, w, h) => {
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
     g.strokeStyle = 'rgba(0,0,0,0.30)'; g.lineWidth = 2; g.setLineDash([9, 7]);
-    for (let k = 0; k < 6; k++) for (const off of [-0.011, 0.011]) {
-      const x = ((k / 6 + off) % 1 + 1) % 1 * w; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
-    }
+    for (const c of STITCH_U) for (const off of [-0.008, 0.008]) { const x = (((c + off) % 1) + 1) % 1 * w; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
   });
+}
+function camoBase(g, w, h) {
+  g.fillStyle = '#6b7448'; g.fillRect(0, 0, w, h);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const layers = [['#3f4a2b', 60], ['#8a8a5a', 44], ['#2b2a1f', 40], ['#4b3a26', 26]];
+  for (const [col, n] of layers) { g.fillStyle = col;
+    for (let i = 0; i < n; i++) { const x = rnd() * w, y = rnd() * h, r = 30 + rnd() * 70; g.beginPath();
+      for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI * 2, rr = r * (0.55 + rnd() * 0.7) * (k % 2 ? 1.3 : 0.8); const px = x + Math.cos(a) * rr * 1.5, py = y + Math.sin(a) * rr * 0.8; k ? g.lineTo(px, py) : g.moveTo(px, py); }
+      g.closePath(); g.fill(); } }
+}
+function camoTex(brim) {
+  return canvasTex(1024, brim ? 256 : 512, (g, w, h) => { camoBase(g, w, h);
+    if (brim) { g.strokeStyle = 'rgba(0,0,0,0.28)'; g.lineWidth = 2; g.setLineDash([9, 7]); for (const v of [0.84, 0.88, 0.92, 0.96]) { g.beginPath(); g.moveTo(0, v * h); g.lineTo(w, v * h); g.stroke(); } } });
 }
 function brimStitchTex() {
   return canvasTex(2048, 256, (g, w, h) => {
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
     g.strokeStyle = 'rgba(0,0,0,0.28)'; g.lineWidth = 2; g.setLineDash([9, 7]);
-    for (const v of [0.9, 0.935, 0.97]) { g.beginPath(); g.moveTo(0, v * h); g.lineTo(w, v * h); g.stroke(); }
+    for (const v of [0.84, 0.88, 0.92, 0.96]) { g.beginPath(); g.moveTo(0, v * h); g.lineTo(w, v * h); g.stroke(); }
   });
+}
+function meshAlpha() { // filet : fils en diagonale, trous hexagonaux
+  const t = canvasTex(32, 32, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 5;
+    for (const [x0, y0, x1, y1] of [[0,0,32,32],[-32,0,0,32],[32,0,64,32],[0,-32,32,0],[0,32,32,64],[0,0,32,-32],[0,32,32,0]]) { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
+    g.beginPath(); g.moveTo(32,0); g.lineTo(0,32); g.stroke(); }, false);
+  t.repeat.set(190, 70); return t;
 }
 
 export function buildCap() {
   const root = new THREE.Group();
   const bump = twillBump(); bump.repeat.set(70, 28);
-  const crownTex = crownStitchTex(), brimTex = brimStitchTex();
+  const crownTex = crownStitchTex(), brimTex = brimStitchTex(), crownCamo = camoTex(false), brimCamo = camoTex(true);
+  crownCamo.repeat.set(3, 2); const alpha = meshAlpha();
   const mats = {
     crown: new THREE.MeshPhysicalMaterial({ roughness: 0.92, sheen: 1, sheenRoughness: 0.6, bumpMap: bump, bumpScale: 0.9, map: crownTex, side: THREE.FrontSide }),
     lining: new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.BackSide }),
@@ -109,35 +130,29 @@ export function buildCap() {
     under: new THREE.MeshStandardMaterial({ roughness: 0.9 }),
     edge: new THREE.MeshStandardMaterial({ roughness: 0.8 }),
     band: new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }),
+    mesh: new THREE.MeshStandardMaterial({ roughness: 0.9, alphaMap: alpha, alphaTest: 0.5, side: THREE.DoubleSide }),
     metal: new THREE.MeshStandardMaterial({ color: '#2a2a2c', roughness: 0.4, metalness: 0.8 }),
-    velcro: new THREE.MeshStandardMaterial({ color: '#0b0b0c', roughness: 1, bumpMap: bump, bumpScale: 1.4 }),
+    velcro: new THREE.MeshStandardMaterial({ color: '#808080', roughness: 1, bumpMap: bump, bumpScale: 2.2 }),
   };
 
-  // --- calotte
-  const SEG_T = 192, SEG_P = 64;
-  const pos = [], uv = [], idx = [];
-  for (let j = 0; j <= SEG_P; j++) {
-    const phi = (j / SEG_P) * (Math.PI / 2 - 0.0001);
-    for (let i = 0; i <= SEG_T; i++) {
-      const th = (i / SEG_T) * Math.PI * 2 - Math.PI; // -π..π, avant en θ=0
-      const p = crownPoint(th, phi);
-      const g = radialGroove(th, phi);
-      const n = new THREE.Vector3(p.x / (A * A), 0, p.z / (B * B)).normalize();
-      p.addScaledVector(n, -g);
-      pos.push(p.x, p.y, p.z); uv.push(th / (Math.PI * 2), j / SEG_P);
+  // --- calotte : face avant en coton (|θ| < 0,9 rad) + filet sur les côtés et l'arrière
+  function crownGeo(th0, th1, nT) {
+    const SEG_P = 64, pos = [], uv = [], idx = [];
+    for (let j = 0; j <= SEG_P; j++) {
+      const phi = (j / SEG_P) * (Math.PI / 2 - 0.0001);
+      for (let i = 0; i <= nT; i++) {
+        const th = th0 + (i / nT) * (th1 - th0); const p = crownPoint(th, phi);
+        const n = new THREE.Vector3(p.x / (A * A), 0, p.z / (B * B)).normalize(); p.addScaledVector(n, -seamDepth(th, phi));
+        pos.push(p.x, p.y, p.z); uv.push(th / (Math.PI * 2), j / SEG_P);
+      }
     }
+    for (let j = 0; j < SEG_P; j++) for (let i = 0; i < nT; i++) { const a = j * (nT + 1) + i, b = a + 1, c = a + nT + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
   }
-  for (let j = 0; j < SEG_P; j++) for (let i = 0; i < SEG_T; i++) {
-    const a = j * (SEG_T + 1) + i, b = a + 1, c = a + SEG_T + 1, d = c + 1;
-    idx.push(a, b, c, b, d, c);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(idx); geo.computeVertexNormals();
-  // la couture centrale à θ=0 : décalage UV de 0.5 → u=0.5 ; les coutures tombent aux multiples de 1/6 + 0.5 (=0.5 ≡ 3/6)
-  const crown = new THREE.Mesh(geo, mats.crown); crown.castShadow = true; crown.receiveShadow = true; root.add(crown);
-  const crownIn = new THREE.Mesh(geo, mats.lining); root.add(crownIn);
+  const front = crownGeo(-0.9, 0.9, 72), back = crownGeo(0.9, Math.PI * 2 - 0.9, 150);
+  const crown = new THREE.Mesh(front, mats.crown); crown.castShadow = true; crown.receiveShadow = true; root.add(crown);
+  root.add(new THREE.Mesh(front, mats.lining));
+  const meshM = new THREE.Mesh(back, mats.mesh); meshM.castShadow = true; root.add(meshM);
 
   // --- bandeau intérieur
   { const p2 = [], i2 = []; const S = 128;
@@ -149,14 +164,6 @@ export function buildCap() {
 
   // --- bouton + œillets
   const btn = new THREE.Mesh(new THREE.SphereGeometry(6.5, 24, 16), mats.crown); btn.scale.set(1, 0.55, 1); btn.position.set(0, H - 0.5, 0); btn.castShadow = true; root.add(btn);
-  for (let k = 0; k < 6; k++) {
-    const th = Math.PI / 6 + k * Math.PI / 3, phi = 1.12;
-    const p = crownPoint(th, phi); const n = new THREE.Vector3(p.x / (A * A), (p.y) / (H * H), p.z / (B * B)).normalize();
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.7, 8, 20), mats.metal);
-    ring.position.copy(p).addScaledVector(n, 0.3); ring.lookAt(p.clone().add(n)); root.add(ring);
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(1.9, 16), new THREE.MeshBasicMaterial({ color: '#000' }));
-    hole.position.copy(p).addScaledVector(n, 0.15); hole.lookAt(p.clone().add(n)); root.add(hole);
-  }
 
   // --- visière
   { const SW = 96, SD = 24, thick = 2.2; const top = [], uvs = [], ix = [], ixr = [], bot = [];
@@ -170,7 +177,7 @@ export function buildCap() {
     for (let i = 0; i <= SW; i++) for (let j = 0; j <= SD; j++) {
       const { p, n, d } = base[i]; const t = j / SD, r = t * d;
       const q = p.clone().addScaledVector(n, r);
-      q.y = -1.2 - 0.0034 * r * r - 0.0018 * Math.abs(q.x) * t * 0 - 0.00045 * q.x * q.x * t;
+      q.y = -1.2 - 0.0042 * r * r - 0.0018 * Math.abs(q.x) * t * 0 - 0.0008 * q.x * q.x * t;
       top.push(q.x, q.y + thick / 2, q.z); bot.push(q.x, q.y - thick / 2, q.z); uvs.push(i / SW, t);
     }
     for (let i = 0; i < SW; i++) for (let j = 0; j < SD; j++) { const a = i * (SD + 1) + j, b = a + 1, c = a + SD + 1, d = c + 1; ix.push(a, b, c, b, d, c); ixr.push(a, c, b, b, c, d); }
@@ -194,7 +201,7 @@ export function buildCap() {
   const patch = (() => {
     const cx = 48, cy = 31, p = [], ix = [];
     for (let j = 0; j <= cy; j++) for (let i = 0; i <= cx; i++) {
-      const u = -PATCH.w / 2 + (i / cx) * PATCH.w, v = -PATCH.h / 2 + (j / cy) * PATCH.h;
+      const u = PATCH.off - PATCH.w / 2 + (i / cx) * PATCH.w, v = -PATCH.h / 2 + (j / cy) * PATCH.h;
       const s = surfaceAt(u, v, 0.35); p.push(s.pos.x, s.pos.y, s.pos.z);
     }
     for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) { const a = j * (cx + 1) + i, b = a + 1, c = a + cx + 1, d = c + 1; ix.push(a, b, c, b, d, c); }
@@ -203,8 +210,13 @@ export function buildCap() {
   root.add(patch);
 
   function setColor(def) {
-    const c = new THREE.Color(def.hex); mats.crown.color.copy(c); mats.brim.color.copy(c); mats.edge.color.copy(c).multiplyScalar(0.8);
+    const c = new THREE.Color(def.hex);
+    mats.crown.color.copy(c); mats.brim.color.copy(c);
+    mats.crown.map = def.camo ? crownCamo : crownTex; mats.brim.map = def.camo ? brimCamo : brimTex;
+    mats.edge.color.copy(def.camo ? new THREE.Color('#3a4128') : c).multiplyScalar(0.8);
+    mats.mesh.color.set(def.mesh); mats.velcro.color.set(def.mesh).multiplyScalar(def.camo ? 1 : 0.88);
     const l = new THREE.Color(def.lining); mats.lining.color.copy(l); mats.under.color.copy(l); mats.band.color.copy(l);
+    mats.crown.needsUpdate = mats.brim.needsUpdate = true;
   }
   return { root, setColor };
 }
