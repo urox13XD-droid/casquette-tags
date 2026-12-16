@@ -1,0 +1,20 @@
+{
+  "name": "casquette-tags",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "convert": "node scripts/convert-stl.mjs"
+  },
+  "dependencies": {
+    "fflate": "^0.8.2",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "earcut": "^3.2.5",
+    "vite": "^6.0.0"
+  }
+}

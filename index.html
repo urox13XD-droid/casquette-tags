@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Casquette Tags Filtres — Configurateur</title>
+<meta name="description" content="Prévisualisez vos tags de filtres caméra sur une casquette et exportez le projet 3MF pour l'impression.">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <header>
+      <h1>Casquette <span>Tags Filtres</span></h1>
+      <p class="sub">Choisissez vos filtres, réglez les couleurs, exportez le 3MF.</p>
+    </header>
+
+    <section>
+      <h2>1 · Casquette</h2>
+      <div id="caps" class="caps"></div>
+    </section>
+
+    <section>
+      <h2>2 · Catalogue <small id="catCount"></small></h2>
+      <input id="search" type="search" placeholder="Rechercher (ex. Glimmer, Pro-Mist, 1-4)…" autocomplete="off">
+      <div class="bulk">
+        <button id="applyAll" class="ghost" title="Applique les couleurs de la dernière famille modifiée à toutes les familles">Même couleurs pour toutes</button>
+      </div>
+      <div id="catalog"></div>
+    </section>
+
+    <section>
+      <h2>3 · Ma sélection <small id="selCount"></small></h2>
+      <div id="selection"></div>
+      <button id="clear" class="ghost">Tout vider</button>
+    </section>
+
+    <section>
+      <h2>4 · Export</h2>
+      <div id="filaments" class="filaments"></div>
+      <button id="export3mf" class="primary">Exporter le projet 3MF</button>
+      <div class="row2">
+        <button id="exportCsv" class="ghost">Récap .csv</button>
+        <button id="exportTxt" class="ghost">Récap .txt</button>
+        <button id="snap" class="ghost">Image .png</button>
+      </div>
+      <p class="hint" id="exportHint"></p>
+    </section>
+  </aside>
+
+  <main id="stage">
+    <canvas id="gl"></canvas>
+    <div id="views">
+      <button data-view="front">Face</button>
+      <button data-view="three">3/4</button>
+      <button data-view="side">Profil</button>
+      <button data-view="top">Dessus</button>
+      <button data-view="tags">Zoom tags</button>
+    </div>
+    <div id="loading">Chargement…</div>
+    <div id="toast"></div>
+  </main>
+</div>
+<div id="pop" hidden></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
