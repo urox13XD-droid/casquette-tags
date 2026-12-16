@@ -36,9 +36,12 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#15130f'); scene.environmentIntensity = 2.0; scene.backgroundBlurriness = 0.035; scene.backgroundIntensity = 1;
-const loadEnv = () => new Promise(res => new THREE.TextureLoader().load('/env/plateau.jpg', tex => { tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace; scene.environment = tex; scene.background = tex; res(); }, undefined, () => res()));
-scene.backgroundRotation.y = BG_ROT; scene.environmentRotation.y = BG_ROT;
+scene.environmentIntensity = 2.0; renderer.setClearColor('#15130f');
+// Fond rendu avec un champ plus large que la caméra principale : le décor n'est plus « zoomé »
+const bgScene = new THREE.Scene(); bgScene.backgroundBlurriness = 0.02; bgScene.backgroundIntensity = 1;
+const bgCam = new THREE.PerspectiveCamera(100, 1, 0.1, 10);
+const loadEnv = () => new Promise(res => new THREE.TextureLoader().load('/env/plateau.jpg', tex => { tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace; scene.environment = tex; bgScene.background = tex; res(); }, undefined, () => res()));
+bgScene.backgroundRotation.y = BG_ROT; scene.environmentRotation.y = BG_ROT;
 const camera = new THREE.PerspectiveCamera(40, 1, 5, 3000);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.minDistance = 90; controls.maxDistance = 900; controls.maxPolarAngle = Math.PI * 0.62; controls.enablePan = false;
@@ -134,14 +137,14 @@ document.querySelectorAll('#views button').forEach(b => b.onclick = () => goView
 
 function resize() {
   const r = $('#stage').getBoundingClientRect(); renderer.setSize(r.width, r.height, false);
-  camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
+  camera.aspect = bgCam.aspect = r.width / r.height; camera.updateProjectionMatrix(); bgCam.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   if (anim) { anim.t = Math.min(1, anim.t + clock.getDelta() * 1.6); const e = 1 - Math.pow(1 - anim.t, 3);
     camera.position.lerpVectors(anim.p0, anim.p1, e); controls.target.lerpVectors(anim.t0, anim.t1, e); if (anim.t >= 1) anim = null; } else clock.getDelta();
-  controls.update(); renderer.render(scene, camera);
+  controls.update(); renderer.autoClear = false; renderer.clear(); bgCam.quaternion.copy(camera.quaternion); renderer.render(bgScene, bgCam); renderer.clearDepth(); renderer.render(scene, camera);
 });
 
 // ---------------- UI ----------------
@@ -269,7 +272,7 @@ $('#exportTxt').onclick = () => {
     ...(plan.merged.length ? ['', 'Attention : couleurs rapprochées (4 extrudeurs max) : ' + plan.merged.map(m => `${colorName(m.from)} → ${colorName(m.to)}`).join(', ')] : [])].join('\n');
   download(`commande_tags_${stamp()}.txt`, txt, 'text/plain;charset=utf-8');
 };
-$('#snap').onclick = () => { renderer.render(scene, camera); canvas.toBlob(b => download(`casquette_${stamp()}.png`, b, 'image/png')); };
+$('#snap').onclick = () => { renderer.clear(); renderer.render(bgScene, bgCam); renderer.clearDepth(); renderer.render(scene, camera); canvas.toBlob(b => download(`casquette_${stamp()}.png`, b, 'image/png')); };
 
 // ---------------- démarrage ----------------
 (async function init() {
