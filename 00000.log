@@ -1,18 +1,89 @@
 cli mode, Current OrcaSlicer Version 2.5.0-alpha
-Will start to read model file now, file count :0
+Will start to read model file now, file count :1
 allow_multicolor_oneplate 1, allow_rotations 0 skip_modified_gcodes 0 avoid_extrusion_cali_region 0 loaded_filament_ids size 0, clone_objects size 0, skip_useless_pick 0, allow_newer_file 0, allow_mix_temp 0
 plate_to_slice=0, normative_check=1, use_first_fila_as_default=0
+read model file:/private/tmp/claude-501/s/015441462459/scratchpad/t3.3mf
+model 0x16b1a2a40, id 3, backup_path empty, set to /var/folders/v2/5nxs4kvj0bx1jf952pjtxzmm0000gn/T/orcaslicer_501/orcaslicer_model/Wed_Dec_16/17_45_59#74775#3
+create /3D/Objects in "/var/folders/v2/5nxs4kvj0bx1jf952pjtxzmm0000gn/T/orcaslicer_501/orcaslicer_model/Wed_Dec_16/17_45_59#74775#3"
+create /Metadata in "/var/folders/v2/5nxs4kvj0bx1jf952pjtxzmm0000gn/T/orcaslicer_501/orcaslicer_model/Wed_Dec_16/17_45_59#74775#3"
+create /lock.txt in "/var/folders/v2/5nxs4kvj0bx1jf952pjtxzmm0000gn/T/orcaslicer_501/orcaslicer_model/Wed_Dec_16/17_45_59#74775#3"
+_load_model_from_file:1815import 3mf IMPORT_STAGE_OPEN, m_load_restore=0
+_load_model_from_file:1851import 3mf IMPORT_STAGE_READ_FILES
+load_3mf found metadata key = Application, value = BambuStudio-02.00.00.00
+load_3mf found metadata key = BambuStudio:3mfVersion, value = 1
+load_3mf found metadata key = Title, value = Tags casquette
+_load_model_from_file:2002extract 1th file [Content_Types].xml, total=4
+_load_model_from_file:2130, [Content_Types].xml skipped, already parsed or a directory or not supported
+_load_model_from_file:2002extract 2th file _rels/.rels, total=4
+_load_model_from_file:2130, _rels/.rels skipped, already parsed or a directory or not supported
+_load_model_from_file:2002extract 3th file 3D/3dmodel.model, total=4
+_load_model_from_file:2130, 3D/3dmodel.model skipped, already parsed or a directory or not supported
+_load_model_from_file:2002extract 4th file Metadata/model_settings.config, total=4
+_load_model_from_file:2183, process group colors, size 0
+_load_model_from_file:2198, begin to assemble objects, size 4
+_generate_volumes_new: line 5266, subobject_id 1, shared_mesh_id 1
+_generate_volumes_new: line 5266, subobject_id 2, shared_mesh_id 2
+_generate_volumes_new: line 5266, subobject_id 4, shared_mesh_id 4
+_generate_volumes_new: line 5266, subobject_id 5, shared_mesh_id 5
+_generate_volumes_new: line 5266, subobject_id 7, shared_mesh_id 7
+_generate_volumes_new: line 5266, subobject_id 8, shared_mesh_id 8
+_generate_volumes_new: line 5266, subobject_id 10, shared_mesh_id 10
+_generate_volumes_new: line 5266, subobject_id 11, shared_mesh_id 11
+_load_model_from_file:2401import 3mf IMPORT_STAGE_LOADING_PLATES, m_plater_data size 1, m_backup_path /var/folders/v2/5nxs4kvj0bx1jf952pjtxzmm0000gn/T/orcaslicer_501/orcaslicer_model/Wed_Dec_16/17_45_59#74775#3
+_load_model_from_file:2454, plate 1, thumbnail_file=, no_light_thumbnail_file=
+_load_model_from_file:2455, top_thumbnail_file=, pick_thumbnail_file=
+_load_model_from_file:2512import 3mf IMPORT_STAGE_FINISH
+the first file is a 3mf, version 2.0.0.0, got plate count 1
+old 3mf version 2.0.0.0, need to set enable_wrapping_detection to false
+current_printer_name , current_process_name 
+no inherits_group: use system name the same as current name
+old printable size from 3mf: {200, 200, 0}
+old extruder_clearance_height_to_rod 0, extruder_clearance_height_to_lid 0, extruder_clearance_radius 0}
 run:before load settings, file count=0
 current printer , new printer , current process , new process 
 current printer inherits , new printer inherits , current process inherits , new process inherits 
 old 3mf, no compatible printers, set to compatible
 old printer , inherited from , old process , inherited from  ,compatible 1
 no filament colors found in projects
-total 0 models, 0 objects
-4185, remove_wrapping_detect 0, old value 0
+total 1 models, 0 objects
+4185, remove_wrapping_detect 1, old value 0
+old printable size {200, 200, 100}, new printable size {200, 200, 100}, extract the same, no need shrink
+translate_old 0, shrink_to_new_bed 0, old bed size {200, 200, 100}
+reset_size:before size: plate_width 0, plate_depth 0, plate_height 0
+reset_size:after size: plate_width 200, plate_depth 200, plate_height 100
+set_pos_and_size: plate_id 0, before, origin {0,0,0}, plate_width 0, plate_depth 0, plate_height 0
+set_pos_and_size: with_instance_move 0, after, origin {0,0,0}, plate_width 200, plate_depth 200, plate_height 100
+update_slice_result_valid_state: plate 0 , update slice result from 0 to 0
+set_pos_and_size: plate_id 1, before, origin {0,0,0}, plate_width 0, plate_depth 0, plate_height 0
+set_pos_and_size: with_instance_move 0, after, origin {240,0,0}, plate_width 200, plate_depth 200, plate_height 100
+update_slice_result_valid_state: plate 1 , update slice result from 0 to 0
+update_slice_result_valid_state: plate 0 , update slice result from 0 to 0
+update_slice_result_valid_state: plate 1 , update slice result from 0 to 0
+update_slice_result_valid_state: plate 0 , update slice result from 0 to 0
+update_slice_result_valid_state: plate 0 , update slice result from 0 to 0
+update_slice_result_valid_state: plate 1 , update slice result from 0 to 0
+set_filament_count: filament_count=1
+update_plate_cols:m_plate_count 1, m_plate_cols change to 1
+set_pos_and_size: plate_id 0, before, origin {0,0,0}, plate_width 200, plate_depth 200, plate_height 100
+set_pos_and_size: with_instance_move 0, after, origin {0,0,0}, plate_width 200, plate_depth 200, plate_height 100
+set_pos_and_size: plate_id 1, before, origin {240,0,0}, plate_width 200, plate_depth 200, plate_height 100
+set_pos_and_size: with_instance_move 0, after, origin {240,0,0}, plate_width 200, plate_depth 200, plate_height 100
+PartPlate same shape, skip directly
+load_from_3mf_structure: plate 0, gcode_file , is_sliced_valid 0, toolpath_outside 0, is_support_used 0 is_label_object_enabled 0
+load_nozzle_infos_with_compatibility: building nozzle list from filament map and volume types
+update_slice_result_valid_state: plate 0 , update slice result from 0 to 0
+update_slice_result_valid_state: plate 1 , update slice result from 0 to 0
+add_instance: plate 0 , m_ready_for_slice changes to 1
+add_instance: plate 0 , m_ready_for_slice changes to 1
+add_instance: plate 0 , m_ready_for_slice changes to 1
+add_instance: plate 0 , m_ready_for_slice changes to 0
+plate 1, object bbox: min {109, 129, 0} - max {209, 141, 3}
+plate 1, has wipe tower, wipe bbox: min {11.8004, 220, 0} - max {51.3519, 253.152, 0}
+plate 1,  has_wipe_tower 1, wipe_x 15, wipe_y 220, width 33.1523, depth 33.1523
 will start transforms, commands count 0
 finished model pre-process commands
-before arrange, need_arrange=1, duplicate_count 0, filament_color_changed 0
+before arrange, need_arrange=0, duplicate_count 0, filament_color_changed 0
+remove_backup_path_if_existmodel 0xba2d2df80, id 3 remove backup_path /var/folders/v2/5nxs4kvj0bx1jf952pjtxzmm0000gn/T/orcaslicer_501/orcaslicer_model/Wed_Dec_16/17_45_59#74775#3
 run, Finished
 update_slice_result_valid_state: plate 0 , update slice result from 0 to 0
 update_slice_result_valid_state: plate 0 , update slice result from 0 to 0

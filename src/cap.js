@@ -5,13 +5,13 @@ import * as THREE from 'three';
 import { HF, HF_DATA } from './capfront.js';
 
 export const CAP_COLORS = [
-  { id: 'kaki',  name: 'Beige / kaki', hex: '#b9a67b', velcro: '#a89669', lining: '#8d7c58' },
-  { id: 'camo',  name: 'Camouflage',   hex: '#ffffff', velcro: '#121212', lining: '#2c3320', camo: true, sw: 'linear-gradient(135deg,#4b5a34 0 35%,#1f1d18 35% 60%,#7c7f52 60%)' },
-  { id: 'noir',  name: 'Noir',         hex: '#1b1c1f', velcro: '#17181a', lining: '#0e0e10' },
-  { id: 'olive', name: 'Vert olive',   hex: '#4a4d38', velcro: '#40432f', lining: '#33362a' },
+  { id: 'kaki',  name: 'Beige / kaki', hex: '#b9a67b', mesh: '#b9a67b', velcro: '#a89669', lining: '#8d7c58' },
+  { id: 'camo',  name: 'Camouflage',   hex: '#ffffff', mesh: '#121212', velcro: '#121212', lining: '#2c3320', camo: true, sw: 'linear-gradient(135deg,#4b5a34 0 35%,#1f1d18 35% 60%,#7c7f52 60%)' },
+  { id: 'noir',  name: 'Noir',         hex: '#1b1c1f', mesh: '#1b1c1f', velcro: '#17181a', lining: '#0e0e10' },
+  { id: 'olive', name: 'Vert olive',   hex: '#4a4d38', mesh: '#4a4d38', velcro: '#40432f', lining: '#33362a' },
 ];
 
-export const PATCH = { w: 95, h: 60, cols: 4, rows: 4, off: 0, cy: 66 }; // cy : hauteur (mm) du centre de la zone velcro
+export const PATCH = { w: 95, h: 60, cols: 4, rows: 4, off: 6, cy: 66 }; // cy : hauteur (mm) du centre de la zone velcro
 
 // ---------- surface de la face avant (carte de hauteur 1 mm) ----------
 const hfRaw = (() => { const b = Uint8Array.from(atob(HF_DATA), c => c.charCodeAt(0)); return new Int16Array(b.buffer); })();
@@ -76,12 +76,25 @@ function camoTex(brim) {
     if (brim) { g.strokeStyle = 'rgba(0,0,0,0.28)'; g.lineWidth = 2; g.setLineDash([9, 7]); for (const v of [0.84, 0.88, 0.92, 0.96]) { g.beginPath(); g.moveTo(0, v * h); g.lineTo(w, v * h); g.stroke(); } } });
 }
 
+function meshAlpha() { // filet : fils en diagonale, trous en losange
+  const t = canvasTex(32, 32, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 6.5;
+    for (const [x0, y0, x1, y1] of [[0,0,32,32],[-32,0,0,32],[32,0,64,32],[0,-32,32,0],[0,32,32,64],[0,0,32,-32],[0,32,32,0]]) { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
+    g.beginPath(); g.moveTo(32,0); g.lineTo(0,32); g.stroke(); }, false);
+  t.repeat.set(70, 35); return t;
+}
+function roundedAlpha() { // zone velcro : rectangle aux coins arrondis
+  return canvasTex(256, 168, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; const r = 20; g.beginPath(); g.roundRect(2, 2, w - 4, h - 4, r); g.fill(); }, false);
+}
+const SEAM = 1.12, CZ = -45, ZS = 86 / 105; // couture de la face avant (angle autour de l'axe vertical), centre de la calotte
+const isMesh = (x, y, z) => Math.abs(Math.atan2(x, (z - CZ) * ZS)) > SEAM && !(y < 44 && z > 10);
+
 export function buildCap() {
   const root = new THREE.Group();
   const bump = twillBump(); bump.repeat.set(70, 35);
   const camo = camoTex(false);
   const body = new THREE.MeshPhysicalMaterial({ roughness: 0.82, sheen: 1, sheenRoughness: 0.45, sheenColor: new THREE.Color('#ffffff'), bumpMap: bump, bumpScale: 0.7 });
-  const velcro = new THREE.MeshStandardMaterial({ color: '#808080', roughness: 1, bumpMap: bump, bumpScale: 2.4 });
+  const velcro = new THREE.MeshStandardMaterial({ color: '#808080', roughness: 1, bumpMap: bump, bumpScale: 2.4, alphaMap: roundedAlpha(), alphaTest: 0.5 });
+  const meshMat = new THREE.MeshStandardMaterial({ roughness: 0.9, alphaMap: meshAlpha(), alphaTest: 0.5, side: THREE.DoubleSide, bumpMap: bump, bumpScale: 0.5 });
   let bodyMesh = null, cur = CAP_COLORS[0];
 
   // modèle : chargement + UV planaires (par triangle, selon l'axe dominant de la normale) pour le camouflage et le grain du tissu
@@ -100,8 +113,15 @@ export function buildCap() {
       for (let k = 0; k < 3; k++) { const x = P[t+k*3], y = P[t+k*3+1], z = P[t+k*3+2];
         const [a, b] = az >= ax && az >= ay ? [x, y] : ax >= ay ? [z, y] : [x, z]; uv[(t/3+k)*2] = a / 190; uv[(t/3+k)*2+1] = b / 95; }
     }
-    ng.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    bodyMesh = new THREE.Mesh(ng, body); bodyMesh.castShadow = true; bodyMesh.receiveShadow = true; root.add(bodyMesh);
+    const N = ng.attributes.normal.array, fr = { p: [], n: [], u: [] }, me = { p: [], n: [], u: [] };
+    for (let t = 0; t < P.length; t += 9) {
+      const cx = (P[t] + P[t+3] + P[t+6]) / 3, cy = (P[t+1] + P[t+4] + P[t+7]) / 3, cz = (P[t+2] + P[t+5] + P[t+8]) / 3;
+      const d = isMesh(cx, cy, cz) ? me : fr;
+      for (let k = 0; k < 9; k++) { d.p.push(P[t+k]); d.n.push(N[t+k]); } for (let k = 0; k < 6; k++) d.u.push(uv[t/3*2+k]);
+    }
+    const mk = (d, m) => { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(d.u, 2));
+      const o = new THREE.Mesh(g2, m); o.castShadow = true; o.receiveShadow = true; root.add(o); return o; };
+    bodyMesh = mk(fr, body); mk(me, meshMat);
   });
 
   // --- zone velcro (95 × 60 mm) : surface qui épouse la face avant
@@ -118,7 +138,7 @@ export function buildCap() {
 
   function setColor(def) {
     cur = def; body.color.set(def.hex); body.map = def.camo ? camo : null; body.needsUpdate = true;
-    velcro.color.set(def.velcro);
+    velcro.color.set(def.velcro); meshMat.color.set(def.mesh);
   }
   setColor(cur);
   return { root, setColor, patch, ready };

@@ -38,8 +38,8 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 const scene = new THREE.Scene();
 scene.environmentIntensity = 2.0; renderer.setClearColor('#15130f');
 // Fond rendu avec un champ plus large que la caméra principale : le décor n'est plus « zoomé »
-const bgScene = new THREE.Scene(); bgScene.backgroundBlurriness = 0.02; bgScene.backgroundIntensity = 1;
-const bgCam = new THREE.PerspectiveCamera(100, 1, 0.1, 10);
+const bgScene = new THREE.Scene(); bgScene.backgroundBlurriness = 0.05; bgScene.backgroundIntensity = 1;
+const bgCam = new THREE.PerspectiveCamera(120, 1, 0.1, 10);
 const loadEnv = () => new Promise(res => new THREE.TextureLoader().load('/env/plateau.jpg', tex => { tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace; scene.environment = tex; bgScene.background = tex; res(); }, undefined, () => res()));
 bgScene.backgroundRotation.y = BG_ROT; scene.environmentRotation.y = BG_ROT;
 const camera = new THREE.PerspectiveCamera(40, 1, 5, 3000);
