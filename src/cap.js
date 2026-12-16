@@ -117,18 +117,20 @@ export function buildCap() {
   const body = new THREE.MeshPhysicalMaterial({ roughness: 0.82, sheen: 0.6, sheenRoughness: 0.4, sheenColor: new THREE.Color('#ffffff'), bumpMap: bump, bumpScale: 1.6 });
   const fuzz = fuzzBump(); fuzz.repeat.set(40, 24);
   const velcro = new THREE.MeshStandardMaterial({ color: '#808080', roughness: 1, bumpMap: fuzz, bumpScale: 2.6, alphaMap: roundedAlpha(), alphaTest: 0.5 });
-  const U = { tMesh: { value: meshAlpha() }, uMeshColor: { value: new THREE.Color('#121212') }, uBtn: { value: new THREE.Vector3(0, 125, -45) }, uBand: { value: 50 } };
+  const U = { tMesh: { value: meshAlpha() }, uMeshColor: { value: new THREE.Color('#121212') }, uBtn: { value: new THREE.Vector3(0, 125, -45) }, uBand: { value: 6 } };
   body.side = THREE.DoubleSide;
   body.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj; varying vec2 vMUv;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vMUv = uv * vec2(54.0, 33.0);');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aIn; varying float vIn; varying vec3 vObj; varying vec2 vMUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIn = aIn; vObj = position; vMUv = uv * vec2(54.0, 33.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vObj; varying vec2 vMUv; uniform sampler2D tMesh; uniform vec3 uMeshColor; uniform vec3 uBtn; uniform float uBand;
+varying float vIn; varying vec3 vObj; varying vec2 vMUv; uniform sampler2D tMesh; uniform vec3 uMeshColor; uniform vec3 uBtn; uniform float uBand;
 float capTheta() { return abs(atan(vObj.x - uBtn.x, vObj.z - uBtn.z)); } // angle autour du bouton : les coutures partent toutes du bouton
 float capMesh() {
   float m = step(${SEAM.toFixed(3)}, capTheta());
-  m *= 1.0 - step(vObj.y, uBand);                                                      // bandeau intérieur + bord de visière : plein sur tout le pourtour
+  m *= 1.0 - step(0.5, vIn) * step(vObj.y, 30.0);                                                         // bandeau et doublure (côté intérieur) : pleins, visibles à travers le filet
+  m *= 1.0 - step(vObj.y, uBand);
+  m *= 1.0 - step(abs(vObj.x), 34.0) * step(vObj.z, -118.0) * step(vObj.y, 46.0);        // languette arrière pleine
   m *= 1.0 - step(length(vObj.xz - uBtn.xz), 12.0) * step(uBtn.y - 16.0, vObj.y);         // bouton
   return m;
 }`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor *= (1.0 - isM); material.roughness = mix(material.roughness, 1.0, isM);')
@@ -162,9 +164,16 @@ diffuseColor.rgb *= 1.0 - 0.32 * (1.0 - isM) * (1.0 - smoothstep(0.0, 0.006, sd)
         const [a, b] = az >= ax && az >= ay ? [x, y] : ax >= ay ? [z, y] : [x, z]; uv[(t/3+k)*2] = a / 190; uv[(t/3+k)*2+1] = b / 95; }
     }
     ng.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    // surfaces « intérieures » (bandeau, doublure) : plus proches de l'axe que la coque extérieure à la même hauteur et au même angle
+    const NA = 720, maxR = new Float32Array(NA * 140), bxy = [0, 0];
     let by = -1e9; for (let t = 0; t < P.length; t += 3) if (P[t+1] > by) by = P[t+1];
     let bx = 0, bz = 0, bn = 0; for (let t = 0; t < P.length; t += 3) if (P[t+1] > by - 3) { bx += P[t]; bz += P[t+2]; bn++; }
-    U.uBtn.value.set(bx / bn, by, bz / bn); console.log('bouton', bx / bn, by, bz / bn);
+    U.uBtn.value.set(bx / bn, by, bz / bn); bxy[0] = bx / bn; bxy[1] = bz / bn;
+    { const bin = (x, y, z) => { const a = Math.atan2(x - bxy[0], z - bxy[1]); return [Math.min(NA - 1, Math.floor((a + Math.PI) / (2 * Math.PI) * NA)), Math.max(0, Math.min(139, Math.floor(y)))]; };
+      for (let t = 0; t < P.length; t += 3) { const [ia, iy] = bin(P[t], P[t+1], P[t+2]); const r = Math.hypot(P[t] - bxy[0], P[t+2] - bxy[1]); if (r > maxR[ia * 140 + iy]) maxR[ia * 140 + iy] = r; }
+      const aIn = new Float32Array(P.length / 3);
+      for (let t = 0; t < P.length; t += 9) { let inn = 0; for (let k = 0; k < 3; k++) { const x = P[t+k*3], y = P[t+k*3+1], z = P[t+k*3+2]; const [ia, iy] = bin(x, y, z); let mx = 0; for (let d = -1; d <= 1; d++) mx = Math.max(mx, maxR[((ia + d + NA) % NA) * 140 + iy]); if (Math.hypot(x - bxy[0], z - bxy[1]) < mx - 2.5) inn += 1; } const f = inn >= 2 ? 1 : 0; aIn[t/3] = aIn[t/3+1] = aIn[t/3+2] = f; }
+      ng.setAttribute('aIn', new THREE.BufferAttribute(aIn, 1)); } console.log('bouton', bx / bn, by, bz / bn);
     bodyMesh = new THREE.Mesh(ng, body); bodyMesh.castShadow = true; bodyMesh.receiveShadow = true; root.add(bodyMesh);
   });
 
