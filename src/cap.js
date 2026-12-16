@@ -42,7 +42,10 @@ export function surfaceAt(u, v, lift = 0) {
   const ex = new THREE.Vector3(2 * e, 0, zs(x + e, y) - zs(x - e, y)).normalize();
   const eyr = new THREE.Vector3(0, 2 * e, zs(x, y + e) - zs(x, y - e)).normalize();
   const ez = new THREE.Vector3().crossVectors(ex, eyr).normalize();
-  const ey = new THREE.Vector3().crossVectors(ez, ex).normalize();
+  // les tags sont des plaques rigides : « haut » = verticale du monde projetée sur le plan tangent (pas de vrillage)
+  const up = new THREE.Vector3(0, 1, 0); const ey = up.addScaledVector(ez, -up.dot(ez)).normalize();
+  const exr = new THREE.Vector3().crossVectors(ey, ez).normalize();
+  ex.copy(exr);
   return { pos: new THREE.Vector3(x, y, z).addScaledVector(ez, lift), ex, ey, ez };
 }
 
