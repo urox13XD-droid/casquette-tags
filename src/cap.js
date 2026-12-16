@@ -117,20 +117,19 @@ export function buildCap() {
   const body = new THREE.MeshPhysicalMaterial({ roughness: 0.82, sheen: 0.6, sheenRoughness: 0.4, sheenColor: new THREE.Color('#ffffff'), bumpMap: bump, bumpScale: 1.6 });
   const fuzz = fuzzBump(); fuzz.repeat.set(40, 24);
   const velcro = new THREE.MeshStandardMaterial({ color: '#808080', roughness: 1, bumpMap: fuzz, bumpScale: 2.6, alphaMap: roundedAlpha(), alphaTest: 0.5 });
-  const U = { tMesh: { value: meshAlpha() }, uMeshColor: { value: new THREE.Color('#121212') }, uBtn: { value: new THREE.Vector3(0, 125, -45) } };
+  const U = { tMesh: { value: meshAlpha() }, uMeshColor: { value: new THREE.Color('#121212') }, uBtn: { value: new THREE.Vector3(0, 125, -45) }, uBand: { value: 50 } };
   body.side = THREE.DoubleSide;
   body.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj; varying vec2 vMUv;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vMUv = uv * vec2(54.0, 33.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vObj; varying vec2 vMUv; uniform sampler2D tMesh; uniform vec3 uMeshColor; uniform vec3 uBtn;
+varying vec3 vObj; varying vec2 vMUv; uniform sampler2D tMesh; uniform vec3 uMeshColor; uniform vec3 uBtn; uniform float uBand;
 float capTheta() { return abs(atan(vObj.x, (vObj.z - ${CZ.toFixed(1)}) * ${ZS.toFixed(4)})); }
 float capMesh() {
   float m = step(${SEAM.toFixed(3)}, capTheta());
-  m *= 1.0 - step(vObj.y, 44.0) * step(10.0, vObj.z);                                   // visière
+  m *= 1.0 - step(vObj.y, uBand);                                                      // bandeau intérieur + bord de visière : plein sur tout le pourtour
   m *= 1.0 - step(length(vObj.xz - uBtn.xz), 19.0) * step(uBtn.y - 22.0, vObj.y);         // bouton
-  m *= 1.0 - step(abs(vObj.x), 34.0) * step(vObj.z, -118.0) * step(vObj.y, 46.0);        // languette arrière pleine
   return m;
 }`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor *= (1.0 - isM); material.roughness = mix(material.roughness, 1.0, isM);')
       .replace('#include <map_fragment>', `#include <map_fragment>
