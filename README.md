@@ -27,7 +27,7 @@ Le script sépare la plaque (z ≤ 2 mm) du texte (z > 2 mm) et referme chaque p
 
 ## Notes
 
-- La casquette est **procédurale** (aucun modèle externe, donc aucune licence) : `src/cap.js`. La zone velcro 95 × 60 mm épouse la calotte, grille 4 × 4 (pas 23,75 × 15 mm).
+- La casquette est le **modèle 3D fourni par le client** (`cool+cat.stl`, 842 k triangles), allégé à ~160 k par `node scripts/convert-cap.mjs "chemin/cap.stl"` → `public/cap.bin` + `src/capfront.js` (carte de hauteur de la face avant). La zone velcro 95 × 60 mm épouse la face avant (`src/cap.js`), grille 4 × 4.
 - Maximum 16 tags (quantité comprise) = capacité de la zone velcro.
 
 ## Fond et lumière

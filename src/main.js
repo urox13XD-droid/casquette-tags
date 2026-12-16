@@ -49,7 +49,7 @@ const key = new THREE.DirectionalLight('#ffe9d2', 0.9); key.position.set(180, 32
 key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -220, right: 220, top: 220, bottom: -220, near: 50, far: 900 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.6;
 scene.add(key, new THREE.DirectionalLight('#9ec5ff', 0.15).translateX(-300).translateY(100).translateZ(100));
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.ShadowMaterial({ opacity: 0.4 }));
-ground.rotation.x = -Math.PI / 2; ground.position.y = -14; ground.receiveShadow = true; scene.add(ground);
+ground.rotation.x = -Math.PI / 2; ground.position.y = -2; ground.receiveShadow = true; scene.add(ground);
 
 const cap = buildCap(); scene.add(cap.root);
 const tagGroup = new THREE.Group(); scene.add(tagGroup);
@@ -120,10 +120,10 @@ canvas.addEventListener('dblclick', e => { const g = tagAt(e); if (g) { state.sl
 // ---------------- caméra ----------------
 const patchC = () => surfaceAt(PATCH.off, 0, 0);
 const VIEWS = {
-  front: () => ({ pos: [0, 90, 470], tgt: [0, 40, 0] }),
-  three: () => ({ pos: [330, 170, 340], tgt: [0, 35, 10] }),
-  side:  () => ({ pos: [470, 60, 30], tgt: [0, 45, 20] }),
-  top:   () => ({ pos: [0, 520, 60], tgt: [0, 40, 20] }),
+  front: () => ({ pos: [0, 100, 460], tgt: [0, 60, 0] }),
+  three: () => ({ pos: [330, 190, 340], tgt: [0, 55, -5] }),
+  side:  () => ({ pos: [480, 80, -10], tgt: [0, 60, -5] }),
+  top:   () => ({ pos: [0, 520, 40], tgt: [0, 60, -5] }),
   tags:  () => { const s = patchC(); const p = s.pos.clone().addScaledVector(s.ez, 190); return { pos: [p.x, p.y, p.z], tgt: [s.pos.x, s.pos.y, s.pos.z] }; },
 };
 let anim = null;
@@ -276,7 +276,7 @@ $('#snap').onclick = () => { renderer.clear(); renderer.render(bgScene, bgCam); 
 
 // ---------------- démarrage ----------------
 (async function init() {
-  await Promise.all([loadTagData(), loadEnv()]);
+  await Promise.all([loadTagData(), loadEnv(), cap.ready]);
   resize(); refreshColors(); renderCaps(); layoutTags(); renderCatalog(); renderSelection(); renderExport(); goView('three', true);
   $('#loading').classList.add('done');
   window.__app = { state, scene, camera, controls, goView, slotFrames, renderer };
