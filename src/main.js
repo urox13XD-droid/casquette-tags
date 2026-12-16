@@ -36,7 +36,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#15130f'); scene.environmentIntensity = 2.0; scene.backgroundBlurriness = 0.12; scene.backgroundIntensity = 1;
+scene.background = new THREE.Color('#15130f'); scene.environmentIntensity = 2.0; scene.backgroundBlurriness = 0.035; scene.backgroundIntensity = 1;
 const loadEnv = () => new Promise(res => new THREE.TextureLoader().load('/env/plateau.jpg', tex => { tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace; scene.environment = tex; scene.background = tex; res(); }, undefined, () => res()));
 scene.backgroundRotation.y = BG_ROT; scene.environmentRotation.y = BG_ROT;
 const camera = new THREE.PerspectiveCamera(40, 1, 5, 3000);
