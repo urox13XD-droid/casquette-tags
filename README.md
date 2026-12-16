@@ -29,3 +29,7 @@ Le script sépare la plaque (z ≤ 2 mm) du texte (z > 2 mm) et referme chaque p
 
 - La casquette est **procédurale** (aucun modèle externe, donc aucune licence) : `src/cap.js`. La zone velcro 95 × 60 mm épouse la calotte, grille 4 × 4 (pas 23,75 × 15 mm).
 - Maximum 16 tags (quantité comprise) = capacité de la zone velcro.
+
+## Fond et lumière
+
+Fond de plateau : HDRI « Ferndale Studio 03 » (Poly Haven, licence CC0, Dimitrios Savva / Greg Zaal), `public/env/studio.hdr`.

@@ -10,14 +10,14 @@ export const CAP_COLORS = [
 
 export const PATCH = { w: 95, h: 60, cols: 4, rows: 4, off: 14 }; // off : décalage vers la droite (mm), comme sur la casquette réelle
 
-const A = 92, B = 100, H = 96, N = 2.6;   // demi-largeur, demi-profondeur, hauteur, exposant superellipse
+const A = 84, B = 98, H = 98, N = 3.2;   // demi-largeur, demi-profondeur, hauteur, exposant superellipse
 const PHI0 = 0.52;                        // élévation du centre de la zone velcro
 const sgnp = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
 
 export function crownPoint(theta, phi) {
   const s = Math.sin(theta), c = Math.cos(theta);
-  const k = Math.pow(Math.cos(phi), 0.95);
-  return new THREE.Vector3(A * sgnp(s, 2 / N) * k, H * Math.sin(phi), B * sgnp(c, 2 / N) * k);
+  const k = Math.pow(Math.cos(phi), 0.62);
+  return new THREE.Vector3(A * sgnp(s, 2 / N) * k, H * Math.sin(phi), B * sgnp(c, 2 / N) * k - 18 * Math.pow(Math.sin(phi), 2));
 }
 
 // ---------- surface paramétrée en mm sur la face avant (pour poser le velcro et les tags) ----------
@@ -167,17 +167,17 @@ export function buildCap() {
 
   // --- visière
   { const SW = 96, SD = 24, thick = 2.2; const top = [], uvs = [], ix = [], ixr = [], bot = [];
-    const dOf = th => 14 + 66 * Math.pow(Math.max(Math.cos(th * 1.0), 0), 0.9);
+    const dOf = th => 3 + 54 * Math.pow(Math.max(Math.cos(th / 0.98 * Math.PI / 2), 0), 1.1);
     const base = [];
     for (let i = 0; i <= SW; i++) {
-      const th = -1.45 + (i / SW) * 2.9; const p = crownPoint(th, 0);
+      const th = -0.98 + (i / SW) * 1.96; const p = crownPoint(th, 0);
       const n = new THREE.Vector3(p.x / (A * A), 0, p.z / (B * B)).normalize();
       base.push({ p, n, d: dOf(th), th });
     }
     for (let i = 0; i <= SW; i++) for (let j = 0; j <= SD; j++) {
       const { p, n, d } = base[i]; const t = j / SD, r = t * d;
       const q = p.clone().addScaledVector(n, r);
-      q.y = -1.2 - 0.0042 * r * r - 0.0018 * Math.abs(q.x) * t * 0 - 0.0008 * q.x * q.x * t;
+      q.y = -1.2 - 0.0062 * r * r - 0.0018 * Math.abs(q.x) * t * 0 - 0.0008 * q.x * q.x * t;
       top.push(q.x, q.y + thick / 2, q.z); bot.push(q.x, q.y - thick / 2, q.z); uvs.push(i / SW, t);
     }
     for (let i = 0; i < SW; i++) for (let j = 0; j < SD; j++) { const a = i * (SD + 1) + j, b = a + 1, c = a + SD + 1, d = c + 1; ix.push(a, b, c, b, d, c); ixr.push(a, c, b, b, c, d); }
@@ -218,5 +218,5 @@ export function buildCap() {
     const l = new THREE.Color(def.lining); mats.lining.color.copy(l); mats.under.color.copy(l); mats.band.color.copy(l);
     mats.crown.needsUpdate = mats.brim.needsUpdate = true;
   }
-  return { root, setColor };
+  return { root, setColor, patch };
 }
