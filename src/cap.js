@@ -126,12 +126,12 @@ export function buildCap() {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying float vIn; varying vec3 vObj; varying vec2 vMUv; uniform sampler2D tMesh; uniform vec3 uMeshColor; uniform vec3 uBtn; uniform float uBand;
 float capTheta() { return abs(atan(vObj.x - uBtn.x, vObj.z - uBtn.z)); } // angle autour du bouton : les coutures partent toutes du bouton
-float seamAt(float y) { return mix(1.24, 0.88, smoothstep(40.0, 118.0, y)); } // la couture part du bouton et s'écarte vers le bas
+float seamAt(float y) { return clamp(0.97 + 0.0045 * (y - 6.0), 0.97, 1.55); } // couture rectiligne : du bas du panneau jusqu'au milieu du bouton, de chaque côté
 float capMesh() {
   float m = step(seamAt(vObj.y), capTheta());
   m *= 1.0 - step(vObj.y, uBand);
   m *= 1.0 - step(abs(vObj.x), 27.0) * step(vObj.z, -147.0) * step(vObj.y, 52.0);        // languette arrière pleine
-  m *= 1.0 - step(length(vObj.xz - uBtn.xz), 12.0) * step(uBtn.y - 16.0, vObj.y);         // bouton
+  m *= 1.0 - step(length(vObj.xz - uBtn.xz), 9.0) * step(uBtn.y - 12.0, vObj.y);         // bouton
   return m;
 }`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor *= (1.0 - isM); material.roughness = mix(material.roughness, 1.0, isM);')
       .replace('#include <map_fragment>', `#include <map_fragment>
