@@ -100,3 +100,7 @@ button.wide{width:100%}
 .lk input{margin-top:3px;accent-color:#e8372c}
 .lk small{display:block;font:400 11px "Barlow",sans-serif;letter-spacing:0;text-transform:none;color:var(--mut)}
 #views button[hidden]{display:none}
+
+#views2{position:absolute;top:52px;left:14px}
+#views2 button{background:#0a0a0bcc;border:1px solid var(--line2);padding:7px 14px;font:600 12px "Barlow Condensed",sans-serif;letter-spacing:.16em;text-transform:uppercase;backdrop-filter:blur(6px)}
+#views2 button:hover{background:var(--paper);color:#0b0b0c}

@@ -139,7 +139,7 @@ const setPtr = e => { const r = canvas.getBoundingClientRect(); ptr.set(((e.clie
 const tagAt = e => { setPtr(e); const h = ray.intersectObjects(tagGroup.children, true)[0]; let o = h && h.object; while (o && o.parent !== tagGroup) o = o.parent; return o || null; };
 function nearestSlot(frames, point) { let best = 0, bd = 1e9; frames.forEach((f, i) => { const d = f.pos.distanceToSquared(point); if (d < bd) { bd = d; best = i; } }); return best; }
 function setHot(t, i) { capGuides.forEach((m, k) => m.material = t === 'cap' && k === i ? guideMats.hot : guideMats.idle); plateGuides.forEach((m, k) => m.material = t === 'plate' && k === i ? guideMats.hot : guideMats.idle); }
-let down = null;
+let down = null, lastClick = null;
 canvas.addEventListener('pointerdown', e => {
   if (e.button !== 0) return; down = { x: e.clientX, y: e.clientY }; const g = tagAt(e); if (!g) return;
   drag = { g, from: { t: g.userData.t, slot: g.userData.slot }, to: { t: g.userData.t, slot: g.userData.slot }, pid: e.pointerId, moved: false }; controls.enabled = false; canvas.setPointerCapture(e.pointerId);
@@ -155,7 +155,11 @@ canvas.addEventListener('pointermove', e => {
 });
 function endDrag(e) {
   if (!drag) return; const { from, to, moved } = drag; drag = null; controls.enabled = true; guides.visible = false; canvas.style.cursor = '';
-  if (!moved) { setTarget(from.t); layoutTags(); return; } // simple clic sur un tag : sélectionne casquette ou plaque
+  if (!moved) { // simple clic : sélectionne casquette ou plaque ; deux clics rapprochés sur le même tag : le retire
+    const now = performance.now();
+    if (lastClick && lastClick.t === from.t && lastClick.slot === from.slot && now - lastClick.time < 450) { lastClick = null; slotsOf(from.t)[from.slot] = null; changed(); return; }
+    lastClick = { ...from, time: now }; setTarget(from.t); return;
+  }
   const A = slotsOf(from.t), B = slotsOf(to.t); const tmp = B[to.slot]; B[to.slot] = A[from.slot]; A[from.slot] = tmp;
   changed();
 }
