@@ -101,6 +101,16 @@ button.wide{width:100%}
 .lk small{display:block;font:400 11px "Barlow",sans-serif;letter-spacing:0;text-transform:none;color:var(--mut)}
 #views button[hidden]{display:none}
 
-#views2{position:absolute;top:52px;left:14px}
+#views2{position:absolute;top:52px;left:14px;display:flex;gap:0}
+#views2 button+button{margin-left:-1px}
 #views2 button{background:#0a0a0bcc;border:1px solid var(--line2);padding:7px 14px;font:600 12px "Barlow Condensed",sans-serif;letter-spacing:.16em;text-transform:uppercase;backdrop-filter:blur(6px)}
 #views2 button:hover{background:var(--paper);color:#0b0b0c}
+
+/* catalogue : une carte par famille, nom en gras, choix sur un fond gris plus clair */
+.fam{border:0;margin-bottom:9px;background:#1b1b1f;border-radius:3px;overflow:hidden}
+.fam>.hd{padding:11px 10px;background:#25252b}
+.fam>.hd .nm{font:700 19px "Barlow Condensed",sans-serif;letter-spacing:.05em}
+.chips{background:#38383f;padding:10px 10px 12px;gap:6px}
+.chip{background:#4a4a52;border-color:#5a5a63;color:#f1f1ee;font-size:12.5px;padding:5px 10px}
+.chip:hover{border-color:#fff}
+.chip.on{background:var(--paper);border-color:var(--paper);color:#0b0b0c}

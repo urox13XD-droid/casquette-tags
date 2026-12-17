@@ -12,6 +12,7 @@ const PLATE_HEX = '#16171a'; // la plaque supplémentaire est toujours noire
 const $ = s => document.querySelector(s);
 const KEY = 'casquette-tags-v1';
 const BG_ROT = 3.3;
+const disp = t => String(t).replace(/(\d)-(?=\d)/g, '$1/'); // affichage : « 1/2 » plutôt que « 1-2 » (le STL garde son tiret)
 
 // ---------------- état ----------------
 const defFam = () => Object.fromEntries(FAMILIES.map(f => [f, { plate: '#16171a', text: '#f2f2f0' }]));
@@ -173,6 +174,7 @@ canvas.addEventListener('pointerup', e => {
 canvas.addEventListener('pointercancel', endDrag);
 canvas.addEventListener('dblclick', e => { const g = tagAt(e); if (g) { slotsOf(g.userData.t)[g.userData.slot] = null; changed(); } });
 
+$('#vReset').onclick = () => { if (!confirm('Tout réinitialiser ? (tags, couleurs, plaque)')) return; try { localStorage.removeItem(KEY); } catch {} location.reload(); };
 $('#vPlate').onclick = () => { if (!state.plate.on) { state.plate.on = true; state.target = 'plate'; plateChanged('three'); } else goView('plate'); };
 function setTarget(t) {
   state.target = t === 'plate' && state.plate.on ? 'plate' : 'cap'; save();
@@ -242,14 +244,14 @@ function renderCatalog() {
   const q = query.trim().toLowerCase(); const root = $('#catalog'); root.innerHTML = '';
   let shown = 0;
   for (const f of FAMILIES) {
-    const tags = TAGS.filter(t => t.family === f && (!q || (f + ' ' + t.label + ' ' + t.id).toLowerCase().includes(q)));
+    const tags = TAGS.filter(t => t.family === f && (!q || (f + ' ' + t.label + ' ' + t.id + ' ' + disp(t.label) + ' ' + disp(t.id)).toLowerCase().includes(q)));
     if (!tags.length) continue; shown += tags.length;
     const nSel = slotsOf(curTarget()).filter(id => id && TAG_BY_ID[id].family === f).length;
     const el = document.createElement('div'); el.className = 'fam' + (q || state.open.includes(f) ? ' open' : '');
     const c = state.fam[f];
     el.innerHTML = `<div class="hd"><span class="chev">▶</span><span class="nm">${f}</span>${nSel ? `<span class="n">${nSel}</span>` : ''}
       <span class="cols"><button class="dot" data-k="plate" title="Couleur du fond (la plaque du tag)"><i style="background:${c.plate}"></i>Fond</button><button class="dot" data-k="text" title="Couleur de l'écriture"><i style="background:${c.text}"></i>Écriture</button></span></div>
-      <div class="chips">${tags.map(t => `<button class="chip ${countOf(t.id) ? 'on' : ''}" data-id="${t.id}">${t.label}</button>`).join('')}</div>`;
+      <div class="chips">${tags.map(t => `<button class="chip ${countOf(t.id) ? 'on' : ''}" data-id="${t.id}">${disp(t.label)}</button>`).join('')}</div>`;
     el.querySelector('.hd').onclick = e => { if (e.target.closest('.dot')) return; el.classList.toggle('open'); state.open = el.classList.contains('open') ? [...new Set([...state.open, f])] : state.open.filter(x => x !== f); save(); };
     el.querySelectorAll('.dot').forEach(d => d.onclick = e => { e.stopPropagation(); openPicker(d, f, d.dataset.k); });
     el.querySelectorAll('.chip').forEach(ch => ch.onclick = () => toggleTag(ch.dataset.id));
@@ -276,7 +278,7 @@ function renderSelection() {
     if (T.length > 1) html += `<div class="sgrp ${curTarget() === t ? 'tgt' : ''}">${t === 'cap' ? 'Casquette' : 'Plaque noire'}<small>${slotsOf(t).filter(Boolean).length} / ${maxOf(t)}</small></div>`;
     if (!ids.length) { html += '<div class="empty">' + (t === 'cap' && T.length === 1 ? 'Aucun tag. Ouvrez une famille et cliquez sur les filtres.' : 'Aucun tag.') + '</div>'; continue; }
     html += ids.map(id => { const tg = TAG_BY_ID[id], c = state.fam[tg.family];
-      return `<div class="sel"><span class="prev" style="background:${c.plate};color:${c.text}">Aa</span><span>${tg.id}</span>
+      return `<div class="sel"><span class="prev" style="background:${c.plate};color:${c.text}">Aa</span><span>${disp(tg.id)}</span>
       <span class="qty"><button data-d="-1" data-t="${t}" data-id="${tg.id}">−</button>${countOf(id, t)}<button data-d="1" data-t="${t}" data-id="${tg.id}">+</button></span><button class="x" data-d="-99" data-t="${t}" data-id="${tg.id}" title="Retirer">×</button></div>`; }).join('');
   }
   r.innerHTML = html;
@@ -358,7 +360,7 @@ $('#export3mf').onclick = async () => {
 function recapRows() {
   const plan = currentPlan(); const ids = [...new Set([...state.slots, ...(state.plate.on ? state.plate.slots : [])].filter(Boolean))];
   return { plan, rows: ids.map(id => { const t = TAG_BY_ID[id], f = state.fam[t.family];
-    return { famille: t.family, tag: t.id, qte: countOf(id, 'cap') + (state.plate.on ? countOf(id, 'plate') : 0), plaque: colorName(f.plate), ecriture: colorName(f.text), ext_plaque: plan.map.get(f.plate.toLowerCase()), ext_ecriture: plan.map.get(f.text.toLowerCase()) }; }) };
+    return { famille: t.family, tag: disp(t.id), qte: countOf(id, 'cap') + (state.plate.on ? countOf(id, 'plate') : 0), plaque: colorName(f.plate), ecriture: colorName(f.text), ext_plaque: plan.map.get(f.plate.toLowerCase()), ext_ecriture: plan.map.get(f.text.toLowerCase()) }; }) };
 }
 $('#exportCsv').onclick = () => {
   const { rows } = recapRows(); if (!rows.length) return toast('Aucun tag sélectionné');
