@@ -30,7 +30,7 @@ try {
     if (state.target === 'plate' && !P.on) state.target = 'cap';
   }
 } catch {}
-delete state.sel;
+delete state.sel; state.open = []; // tous les onglets de familles fermés à l'ouverture
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
 const slotsOf = t => (t === 'plate' ? state.plate.slots : state.slots);
 const curTarget = () => (state.target === 'plate' && state.plate.on ? 'plate' : 'cap');
