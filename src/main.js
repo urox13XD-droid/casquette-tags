@@ -86,7 +86,9 @@ const plateInstances = () => (state.plate.on ? state.plate.slots.map((id, slot) 
 const plateGroup = new THREE.Group(); scene.add(plateGroup);
 const plateMat = new THREE.MeshPhysicalMaterial({ color: '#0d0d0f', roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.4 });
 const outlineMat = new THREE.MeshBasicMaterial({ color: '#ff3b2f' });
-const PLATE_TILT = 9 * Math.PI / 180;
+const PLATE_TILT = 14 * Math.PI / 180; // inclinaison d'appui contre le flanc
+const FLANK = [[0, 83], [36, 83], [56, 82], [76, 80], [96, 74], [106, 68], [116, 57], [130, 10]]; // demi-largeur de la casquette selon la hauteur
+const flankAt = y => { for (let i = 1; i < FLANK.length; i++) if (y <= FLANK[i][0]) { const [y0, w0] = FLANK[i - 1], [y1, w1] = FLANK[i]; return w0 + (w1 - w0) * (y - y0) / (y1 - y0); } return 10; };
 let plateMesh = null, plateOutline = null, plateFrames = [], plateGuides = [], plateBox = null;
 const guides = new THREE.Group(); guides.visible = false; scene.add(guides);
 const guideMats = { idle: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.16, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
@@ -102,13 +104,14 @@ const capGuides = slotFrames.map(f => guideFor(f, 0.25));
 function buildPlate() {
   plateGroup.clear(); plateGuides.forEach(m => { guides.remove(m); m.geometry.dispose(); }); plateGuides = []; plateFrames = []; plateMesh = plateOutline = null;
   plateGroup.visible = state.plate.on; if (!state.plate.on) return;
-  const { cols, rows } = state.plate, { w, h } = plateSize(cols, rows), hw = w / 2, hh = h / 2, c = Math.cos(PLATE_TILT), sn = Math.sin(PLATE_TILT);
+  const { cols, rows } = state.plate, { w, h } = plateSize(cols, rows), hh = h / 2, c = Math.cos(PLATE_TILT), sn = Math.sin(PLATE_TILT);
   plateMesh = new THREE.Mesh(plateGeometry(cols, rows), plateMat); plateMesh.castShadow = plateMesh.receiveShadow = true;
   plateOutline = new THREE.Mesh(plateGeometry(cols, rows, 1.1), outlineMat); plateOutline.position.z = -0.05; plateOutline.visible = curTarget() === 'plate';
   plateGroup.add(plateOutline, plateMesh);
-  // appuyée contre le flanc : coin haut-gauche au contact, bord bas posé au sol
-  plateGroup.rotation.set(0, 0, PLATE_TILT); plateGroup.position.set(83 + hw * c + hh * sn, hw * sn + hh * c, 6); plateGroup.updateMatrixWorld(true);
-  plateBox = { w, h, centre: plateGroup.position.clone() };
+  // posée sur le flanc droit : face tournée vers l'extérieur, bord bas au sol, haut appuyé contre la casquette (tags lisibles de ce côté)
+  let xb = 0; for (let y = 0; y <= 2 * hh * c; y += 2) xb = Math.max(xb, flankAt(y) + y * Math.tan(PLATE_TILT));
+  plateGroup.rotation.set(0, Math.PI / 2, PLATE_TILT, 'ZYX'); plateGroup.position.set(xb - hh * sn + 1, hh * c, -20); plateGroup.updateMatrixWorld(true);
+  plateBox = { w, h, centre: plateGroup.position.clone(), ez: new THREE.Vector3(0, 0, 1).transformDirection(plateGroup.matrixWorld) };
   for (let i = 0; i < cols * rows; i++) {
     const r = Math.floor(i / cols), cc = i % cols;
     const pos = new THREE.Vector3((cc - (cols - 1) / 2) * PITCH_U, ((rows - 1) / 2 - r) * PITCH_V, PLATE_T + 0.4).applyMatrix4(plateGroup.matrixWorld);
@@ -166,6 +169,7 @@ canvas.addEventListener('pointerup', e => {
 canvas.addEventListener('pointercancel', endDrag);
 canvas.addEventListener('dblclick', e => { const g = tagAt(e); if (g) { slotsOf(g.userData.t)[g.userData.slot] = null; changed(); } });
 
+$('#vPlate').onclick = () => { if (!state.plate.on) { state.plate.on = true; state.target = 'plate'; plateChanged('three'); } else goView('plate'); };
 function setTarget(t) {
   state.target = t === 'plate' && state.plate.on ? 'plate' : 'cap'; save();
   if (plateOutline) plateOutline.visible = state.target === 'plate'; // la plaque seule s'illumine ; la casquette sélectionnée ne change pas d'aspect
@@ -179,18 +183,17 @@ const VIEWS = {
   three: () => ({ pos: [330, 190, 340], tgt: [0, 55, -5] }),
   side:  () => ({ pos: [state.plate.on ? -480 : 480, 80, -10], tgt: [0, 60, -5] }), // plaque à droite : on regarde le profil par la gauche
   top:   () => ({ pos: [0, 520, 40], tgt: [0, 60, -5] }),
-  plate: () => { if (!plateBox) return VIEWS.three(); const c = plateBox.centre, d = Math.max(plateBox.h, plateBox.w / camera.aspect) * 0.5 / Math.tan(20 * Math.PI / 180) * 1.35 + 20; return { pos: [c.x, c.y, c.z + d], tgt: [c.x, c.y, c.z] }; },
+  plate: () => { if (!plateBox) return VIEWS.three(); const c = plateBox.centre, d = Math.max(plateBox.h, plateBox.w / camera.aspect) * 0.5 / Math.tan(20 * Math.PI / 180) * 1.35 + 20, p = c.clone().addScaledVector(plateBox.ez, d); return { pos: [p.x, p.y, p.z], tgt: [c.x, c.y, c.z] }; },
   tags:  () => { const s = patchC(); const p = s.pos.clone().addScaledVector(s.ez, 190); return { pos: [p.x, p.y, p.z], tgt: [s.pos.x, s.pos.y, s.pos.z] }; },
 };
 let anim = null;
 function goView(name, instant) {
   const v = VIEWS[name](); const t1 = new THREE.Vector3(...v.tgt); let fit = name === 'tags' || name === 'plate' ? 1 : Math.max(1, 1.15 / camera.aspect);
-  if (state.plate.on && plateBox && ['front', 'three', 'top'].includes(name)) { const R = 83 + plateBox.w + 25; fit *= Math.max(1, (R + 90) / 2 / 105); t1.x += (R - 90) / 2 * 0.9; v.pos[0] += (R - 90) / 2 * 0.9; }
   const p1 = new THREE.Vector3(...v.pos).sub(t1).multiplyScalar(fit).add(t1);
   if (instant) { camera.position.copy(p1); controls.target.copy(t1); controls.update(); return; }
   anim = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1, t1 };
 }
-document.querySelectorAll('#views button').forEach(b => b.onclick = () => goView(b.dataset.view));
+document.querySelectorAll('#views button:not(#vPlate)').forEach(b => b.onclick = () => goView(b.dataset.view));
 
 function resize() {
   const r = $('#stage').getBoundingClientRect(); renderer.setSize(r.width, r.height, false);
@@ -215,7 +218,7 @@ function setPlateSize(cols, rows) {
   Object.assign(P, { cols, rows, slots: next }); plateChanged('plate');
 }
 function renderCaps() {
-  $('#vPlate').hidden = !state.plate.on;
+  $('#vPlate').textContent = state.plate.on ? 'Plaque' : '+ Plaque';
   const P = state.plate, tgt = curTarget(), sz = plateSize(P.cols, P.rows);
   const stepper = (k, label) => `<span class="st"><em>${label}</em><button data-k="${k}" data-d="-1" ${P[k] <= 1 ? 'disabled' : ''}>−</button><b>${P[k]}</b><button data-k="${k}" data-d="1" ${P[k] >= MAX_N ? 'disabled' : ''}>+</button></span>`;
   $('#caps').innerHTML = CAP_COLORS.map(c => `<button class="cap ${c.id === state.cap ? 'on' : ''} ${c.id === state.cap && tgt === 'cap' ? 'tgt' : ''}" data-id="${c.id}"><i style="background:${c.sw || c.hex}"></i>${c.name}</button>`).join('');
