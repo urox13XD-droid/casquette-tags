@@ -26,3 +26,9 @@ export function plateTris(cols, rows) {
   const g = plateGeometry(cols, rows).toNonIndexed(); const a = g.attributes.position.array;
   return Float32Array.from(a, v => Math.round(v * 1000) / 1000);
 }
+
+/** Cadre de sélection : simple anneau plat autour de la plaque (rien derrière) */
+export function plateRing(cols, rows, outer = 1.8, inner = 0.15) {
+  const { w, h } = plateSize(cols, rows), s = roundedShape(w + 2 * outer, h + 2 * outer, PLATE_R + outer);
+  s.holes.push(roundedShape(w + 2 * inner, h + 2 * inner, PLATE_R + inner)); return new THREE.ShapeGeometry(s, 10);
+}

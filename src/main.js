@@ -4,7 +4,7 @@ import { buildCap, CAP_COLORS, PATCH, surfaceAt } from './cap.js';
 import { FAMILIES, TAGS, TAG_BY_ID, TAG_SIZE, loadTagData, tagGeometries, tagTris, SCALE } from './tags.js';
 import { PRESETS, colorName, assignExtruders } from './colors.js';
 import { build3mf } from './export3mf.js';
-import { PITCH_U, PITCH_V, MAX_N, PLATE_T, plateSize, plateGeometry, plateTris } from './plate.js';
+import { PITCH_U, PITCH_V, MAX_N, PLATE_T, plateSize, plateGeometry, plateRing, plateTris } from './plate.js';
 import { lock } from './lock.js';
 
 const MAX_TAGS = PATCH.cols * PATCH.rows;
@@ -85,7 +85,7 @@ const plateInstances = () => (state.plate.on ? state.plate.slots.map((id, slot) 
 // ---------- plaque supplémentaire (posée contre le côté de la casquette) ----------
 const plateGroup = new THREE.Group(); scene.add(plateGroup);
 const plateMat = new THREE.MeshPhysicalMaterial({ color: '#0d0d0f', roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.4 });
-const outlineMat = new THREE.MeshBasicMaterial({ color: '#ff3b2f' });
+const outlineMat = new THREE.MeshBasicMaterial({ color: '#ff3b2f', side: THREE.DoubleSide });
 const PLATE_TILT = 14 * Math.PI / 180; // inclinaison d'appui contre le flanc
 const FLANK = [[0, 83], [36, 83], [56, 82], [76, 80], [96, 74], [106, 68], [116, 57], [130, 10]]; // demi-largeur de la casquette selon la hauteur
 const flankAt = y => { for (let i = 1; i < FLANK.length; i++) if (y <= FLANK[i][0]) { const [y0, w0] = FLANK[i - 1], [y1, w1] = FLANK[i]; return w0 + (w1 - w0) * (y - y0) / (y1 - y0); } return 10; };
@@ -106,7 +106,7 @@ function buildPlate() {
   plateGroup.visible = state.plate.on; if (!state.plate.on) return;
   const { cols, rows } = state.plate, { w, h } = plateSize(cols, rows), hh = h / 2, c = Math.cos(PLATE_TILT), sn = Math.sin(PLATE_TILT);
   plateMesh = new THREE.Mesh(plateGeometry(cols, rows), plateMat); plateMesh.castShadow = plateMesh.receiveShadow = true;
-  plateOutline = new THREE.Mesh(plateGeometry(cols, rows, 1.1), outlineMat); plateOutline.position.z = -0.05; plateOutline.visible = curTarget() === 'plate';
+  plateOutline = new THREE.Mesh(plateRing(cols, rows), outlineMat); plateOutline.position.z = PLATE_T / 2; plateOutline.visible = curTarget() === 'plate';
   plateGroup.add(plateOutline, plateMesh);
   // posée sur le flanc droit : face tournée vers l'extérieur, bord bas au sol, haut appuyé contre la casquette (tags lisibles de ce côté)
   let xb = 0; for (let y = 0; y <= 2 * hh * c; y += 2) xb = Math.max(xb, flankAt(y) + y * Math.tan(PLATE_TILT));
