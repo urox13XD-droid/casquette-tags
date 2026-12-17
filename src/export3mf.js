@@ -28,6 +28,14 @@ function meshXml(tris, scale) { // tris : Int16Array (9 par triangle), sommets d
 export function build3mf(items, scale, filaments, plateName = 'Tags casquette') {
   let objs = '', build = '', cfg = '', inst = '', id = 0;
   items.forEach((it, k) => {
+    if (it.single) { // pièce unique (plaque) : un seul volume, un seul extrudeur
+      const m = meshXml(it.mesh, it.scale || scale), idO = ++id;
+      objs += `<object id="${idO}" type="model">${m.xml}</object>\n`;
+      build += `<item objectid="${idO}" transform="1 0 0 0 1 0 0 0 1 ${it.x.toFixed(3)} ${it.y.toFixed(3)} 0" printable="1"/>\n`;
+      cfg += `<object id="${idO}"><metadata key="name" value="${esc(it.name)}"/><metadata key="extruder" value="${it.ext}"/><part id="${idO}" subtype="normal_part"><metadata key="name" value="${esc(it.name)}"/><metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/><metadata key="extruder" value="${it.ext}"/><mesh_stat face_count="${m.faceCount}" edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/></part></object>\n`;
+      inst += `<model_instance><metadata key="object_id" value="${idO}"/><metadata key="instance_id" value="0"/><metadata key="identify_id" value="${100 + k}"/></model_instance>\n`;
+      return;
+    }
     const mp = meshXml(it.plate, scale), mt = meshXml(it.text, scale);
     const idP = ++id, idT = ++id, idO = ++id;
     objs += `<object id="${idP}" type="model">${mp.xml}</object>\n<object id="${idT}" type="model">${mt.xml}</object>\n`;

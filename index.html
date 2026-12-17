@@ -21,6 +21,7 @@
     <section>
       <h2><b>01</b> Casquette</h2>
       <div id="caps" class="caps"></div>
+      <div id="plateBox"></div>
     </section>
 
     <section>
@@ -41,6 +42,7 @@
     <section>
       <h2><b>04</b> Export</h2>
       <div id="filaments" class="filaments"></div>
+      <label class="lk"><input type="checkbox" id="lockOn" checked><span>Chiffrer l'export<small>seul le propriétaire (clé privée) peut l'ouvrir</small></span></label>
       <button id="export3mf" class="primary">Exporter le projet 3MF</button>
       <div class="row2">
         <button id="exportCsv" class="ghost">Récap .csv</button>
@@ -59,8 +61,9 @@
       <button data-view="side">Profil</button>
       <button data-view="top">Dessus</button>
       <button data-view="tags">Zoom tags</button>
+      <button data-view="plate" id="vPlate" hidden>Plaque</button>
     </div>
-    <div id="hint">Glissez un tag pour le déplacer · double-clic pour le retirer</div>
+    <div id="hint">Glissez un tag pour le déplacer (casquette ⇄ plaque) · double-clic pour le retirer · cliquez la casquette ou la plaque pour choisir où ajouter les filtres</div>
     <div id="loading">Chargement du plateau…</div>
     <div id="toast"></div>
   </main>

@@ -23,7 +23,7 @@ button.ghost:hover{border-color:var(--txt)}
 .cap{border:1px solid var(--line2);background:#131316;border-radius:2px;padding:9px 2px 8px;display:flex;flex-direction:column;align-items:center;gap:7px;font:600 11px "Barlow Condensed",sans-serif;letter-spacing:.1em;text-transform:uppercase;text-align:center;position:relative}
 .cap i{width:34px;height:34px;border-radius:50%;border:2px solid #0009;box-shadow:0 0 0 1px #fff2;display:block}
 .cap.on{border-color:var(--txt);background:#1b1b1f}
-.cap.on::after{content:"";position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--rec)}
+.cap.tgt::after{content:"";position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--rec)}
 input[type=search]{width:100%;background:#09090a;border:1px solid var(--line2);border-radius:2px;color:var(--txt);padding:10px 11px;font:inherit}
 input[type=search]:focus{outline:0;border-color:var(--txt)}
 .bulk{margin:8px 0}
@@ -33,9 +33,10 @@ input[type=search]:focus{outline:0;border-color:var(--txt)}
 .fam>.hd .n{background:var(--rec);color:#fff;font:700 10px "JetBrains Mono",monospace;padding:2px 5px;border-radius:2px}
 .chev{color:var(--mut);transition:transform .15s;font-size:9px}
 .fam.open .chev{transform:rotate(90deg)}
-.cols{display:flex;gap:5px;align-items:center}
-.dot{width:20px;height:20px;border-radius:2px;border:1px solid #fff4;padding:0;cursor:pointer}
-.dot:hover{border-color:#fff}
+.cols{display:flex;gap:4px;align-items:center}
+.dot{display:flex;align-items:center;gap:5px;height:24px;padding:0 7px 0 3px;border-radius:2px;border:1px solid var(--line2);background:#151518;cursor:pointer;font:600 10px "Barlow Condensed",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.dot i{width:16px;height:16px;border-radius:2px;border:1px solid #fff5;display:block}
+.dot:hover{border-color:#fff;color:var(--txt)}
 .chips{display:none;flex-wrap:wrap;gap:5px;padding:2px 2px 12px}
 .fam.open .chips{display:flex}
 .chip{background:#151518;border:1px solid var(--line2);border-radius:2px;padding:4px 9px;font:500 11.5px "JetBrains Mono",monospace}
@@ -76,3 +77,26 @@ input[type=search]:focus{outline:0;border-color:var(--txt)}
   #panel{border-right:0;border-top:1px solid var(--line)}
   #hint{display:none}
 }
+
+#plateBox{margin-top:8px}
+button.wide{width:100%}
+.plate{display:flex;align-items:center;gap:8px;border:1px solid var(--line2);background:#131316;border-radius:2px;padding:6px 8px 6px 6px;position:relative}
+.plate.on{border-color:var(--txt);background:#1b1b1f}
+.plate.tgt::after{content:"";position:absolute;top:5px;right:7px;width:6px;height:6px;border-radius:50%;background:var(--rec)}
+.ptile{display:flex;align-items:center;gap:9px;background:none;border:0;padding:0;text-align:left;flex:1;min-width:0;font:600 12px "Barlow Condensed",sans-serif;letter-spacing:.1em;text-transform:uppercase}
+.ptile i{width:34px;height:22px;border-radius:4px;background:#0b0b0d;border:1px solid #fff4;box-shadow:inset 0 0 0 2px #111;display:block;flex:none}
+.ptile small{display:block;font:500 10px "JetBrains Mono",monospace;color:var(--mut);letter-spacing:0;text-transform:none;margin-top:1px}
+.steps{display:flex;flex-direction:column;gap:3px}
+.st{display:flex;align-items:center;gap:4px;font:700 11px "JetBrains Mono",monospace}
+.st em{font:600 9px "Barlow Condensed",sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);width:26px;font-style:normal}
+.st button{width:20px;height:18px;border:1px solid var(--line2);background:#151518;border-radius:2px;padding:0;line-height:1}
+.st button:disabled{opacity:.3;cursor:default}
+.st b{width:12px;text-align:center}
+.plate .x{background:none;border:0;color:var(--mut);font-size:17px;padding:0 4px;margin-right:6px}
+.sgrp{display:flex;justify-content:space-between;font:600 11px "Barlow Condensed",sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--mut);margin:12px 0 2px;padding-left:8px;border-left:2px solid var(--line2)}
+.sgrp.tgt{color:var(--txt);border-left-color:var(--rec)}
+.sgrp small{font:500 10px "JetBrains Mono",monospace;letter-spacing:0}
+.lk{display:flex;gap:10px;align-items:flex-start;margin-bottom:10px;font:600 12px "Barlow Condensed",sans-serif;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+.lk input{margin-top:3px;accent-color:#e8372c}
+.lk small{display:block;font:400 11px "Barlow",sans-serif;letter-spacing:0;text-transform:none;color:var(--mut)}
+#views button[hidden]{display:none}

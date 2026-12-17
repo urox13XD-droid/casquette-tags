@@ -4,16 +4,18 @@ import { buildCap, CAP_COLORS, PATCH, surfaceAt } from './cap.js';
 import { FAMILIES, TAGS, TAG_BY_ID, TAG_SIZE, loadTagData, tagGeometries, tagTris, SCALE } from './tags.js';
 import { PRESETS, colorName, assignExtruders } from './colors.js';
 import { build3mf } from './export3mf.js';
+import { PITCH_U, PITCH_V, MAX_N, PLATE_T, plateSize, plateGeometry, plateTris } from './plate.js';
+import { lock } from './lock.js';
 
 const MAX_TAGS = PATCH.cols * PATCH.rows;
-const PITCH_U = 23.5, PITCH_V = 14; // 4 × 23,5 = 94 mm et 4 × 14 = 56 mm : tient dans la zone velcro 95 × 60 mm (tag 22 × 12 mm)
+const PLATE_HEX = '#16171a'; // la plaque supplémentaire est toujours noire
 const $ = s => document.querySelector(s);
 const KEY = 'casquette-tags-v1';
 const BG_ROT = 3.3;
 
 // ---------------- état ----------------
 const defFam = () => Object.fromEntries(FAMILIES.map(f => [f, { plate: '#16171a', text: '#f2f2f0' }]));
-let state = { cap: 'kaki', fam: defFam(), slots: Array(MAX_TAGS).fill(null), open: [] };
+let state = { cap: 'kaki', fam: defFam(), slots: Array(MAX_TAGS).fill(null), open: [], target: 'cap', lock: true, plate: { on: false, cols: 4, rows: 4, slots: Array(16).fill(null) } };
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
   if (s) {
@@ -22,12 +24,19 @@ try {
       const flat = s.sel.flatMap(x => Array(x.qty || 1).fill(x.id)).slice(0, MAX_TAGS); state.slots = [...flat, ...Array(MAX_TAGS - flat.length).fill(null)];
     }
     state.slots = Array.from({ length: MAX_TAGS }, (_, i) => (TAG_BY_ID[state.slots[i]] ? state.slots[i] : null));
+    const P = { on: false, cols: 4, rows: 4, ...(s.plate || {}) }; P.cols = Math.min(MAX_N, Math.max(1, P.cols | 0)); P.rows = Math.min(MAX_N, Math.max(1, P.rows | 0));
+    P.slots = Array.from({ length: P.cols * P.rows }, (_, i) => (TAG_BY_ID[(s.plate && s.plate.slots || [])[i]] ? s.plate.slots[i] : null)); state.plate = P;
+    if (state.target === 'plate' && !P.on) state.target = 'cap';
   }
 } catch {}
 delete state.sel;
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const slotsOf = t => (t === 'plate' ? state.plate.slots : state.slots);
+const curTarget = () => (state.target === 'plate' && state.plate.on ? 'plate' : 'cap');
 const total = () => state.slots.filter(Boolean).length;
-const countOf = id => state.slots.filter(x => x === id).length;
+const totalPlate = () => (state.plate.on ? state.plate.slots.filter(Boolean).length : 0);
+const countOf = (id, t = curTarget()) => slotsOf(t).filter(x => x === id).length;
+const maxOf = t => (t === 'plate' ? state.plate.cols * state.plate.rows : MAX_TAGS);
 
 // ---------------- scène ----------------
 const canvas = $('#gl');
@@ -71,64 +80,112 @@ const slotUV = i => { const r = Math.floor(i / PATCH.cols), c = i % PATCH.cols; 
 const slotFrames = Array.from({ length: MAX_TAGS }, (_, i) => { const [u, v] = slotUV(i); return surfaceAt(u, v, 0.8); });
 const orient = (g, f, pos) => { g.matrix.makeBasis(f.ex, f.ey, f.ez).setPosition(pos || f.pos); g.matrixAutoUpdate = false; g.matrixWorldNeedsUpdate = true; };
 const instances = () => state.slots.map((id, slot) => id && { tag: TAG_BY_ID[id], slot }).filter(Boolean);
+const plateInstances = () => (state.plate.on ? state.plate.slots.map((id, slot) => id && { tag: TAG_BY_ID[id], slot }).filter(Boolean) : []);
 
-// repères visibles uniquement pendant le déplacement
+// ---------- plaque supplémentaire (posée contre le côté de la casquette) ----------
+const plateGroup = new THREE.Group(); scene.add(plateGroup);
+const plateMat = new THREE.MeshPhysicalMaterial({ color: '#0d0d0f', roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.4 });
+const outlineMat = new THREE.MeshBasicMaterial({ color: '#ff3b2f' });
+const PLATE_TILT = 9 * Math.PI / 180;
+let plateMesh = null, plateOutline = null, plateFrames = [], plateGuides = [], plateBox = null;
 const guides = new THREE.Group(); guides.visible = false; scene.add(guides);
 const guideMats = { idle: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.16, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
   hot: new THREE.MeshBasicMaterial({ color: '#ff3b2f', transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }) };
-const guideMeshes = slotFrames.map(f => {
+function guideFor(f, lift) {
   const w = TAG_SIZE.w + 1.4, h = TAG_SIZE.h + 1.4; const p = [], ix = [];
-  for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) { const q = f.pos.clone().addScaledVector(f.ex, (i - 1) * w / 2).addScaledVector(f.ey, (j - 1) * h / 2).addScaledVector(f.ez, 0.25); p.push(q.x, q.y, q.z); }
+  for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) { const q = f.pos.clone().addScaledVector(f.ex, (i - 1) * w / 2).addScaledVector(f.ey, (j - 1) * h / 2).addScaledVector(f.ez, lift); p.push(q.x, q.y, q.z); }
   for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const a = j * 3 + i; ix.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix);
   const m = new THREE.Mesh(g, guideMats.idle); guides.add(m); return m;
-});
+}
+const capGuides = slotFrames.map(f => guideFor(f, 0.25));
+function buildPlate() {
+  plateGroup.clear(); plateGuides.forEach(m => { guides.remove(m); m.geometry.dispose(); }); plateGuides = []; plateFrames = []; plateMesh = plateOutline = null;
+  plateGroup.visible = state.plate.on; if (!state.plate.on) return;
+  const { cols, rows } = state.plate, { w, h } = plateSize(cols, rows), hw = w / 2, hh = h / 2, c = Math.cos(PLATE_TILT), sn = Math.sin(PLATE_TILT);
+  plateMesh = new THREE.Mesh(plateGeometry(cols, rows), plateMat); plateMesh.castShadow = plateMesh.receiveShadow = true;
+  plateOutline = new THREE.Mesh(plateGeometry(cols, rows, 1.1), outlineMat); plateOutline.position.z = -0.05; plateOutline.visible = curTarget() === 'plate';
+  plateGroup.add(plateOutline, plateMesh);
+  // appuyée contre le flanc : coin haut-gauche au contact, bord bas posé au sol
+  plateGroup.rotation.set(0, 0, PLATE_TILT); plateGroup.position.set(83 + hw * c + hh * sn, hw * sn + hh * c, 6); plateGroup.updateMatrixWorld(true);
+  plateBox = { w, h, centre: plateGroup.position.clone() };
+  for (let i = 0; i < cols * rows; i++) {
+    const r = Math.floor(i / cols), cc = i % cols;
+    const pos = new THREE.Vector3((cc - (cols - 1) / 2) * PITCH_U, ((rows - 1) / 2 - r) * PITCH_V, PLATE_T + 0.4).applyMatrix4(plateGroup.matrixWorld);
+    const f = { pos, ex: new THREE.Vector3(1, 0, 0).transformDirection(plateGroup.matrixWorld), ey: new THREE.Vector3(0, 1, 0).transformDirection(plateGroup.matrixWorld), ez: new THREE.Vector3(0, 0, 1).transformDirection(plateGroup.matrixWorld) };
+    plateFrames.push(f); plateGuides.push(guideFor(f, -0.15));
+  }
+}
+const framesOf = t => (t === 'plate' ? plateFrames : slotFrames);
 
 function layoutTags() {
   tagGroup.clear();
-  for (const { tag, slot } of instances()) {
-    const g = new THREE.Group(); const geo = tagGeometries(tag.id), m = famMat(tag.family);
-    const a = new THREE.Mesh(geo.plate, m.plate), b = new THREE.Mesh(geo.text, m.text); a.castShadow = b.castShadow = true; g.add(a, b);
-    g.userData.slot = slot; orient(g, slotFrames[slot]); tagGroup.add(g);
+  for (const t of ['cap', 'plate']) {
+    const list = t === 'plate' ? plateInstances() : instances();
+    for (const { tag, slot } of list) {
+      const g = new THREE.Group(); const geo = tagGeometries(tag.id), m = famMat(tag.family);
+      const a = new THREE.Mesh(geo.plate, m.plate), b = new THREE.Mesh(geo.text, m.text); a.castShadow = b.castShadow = true; g.add(a, b);
+      g.userData.slot = slot; g.userData.t = t; orient(g, framesOf(t)[slot]); tagGroup.add(g);
+    }
   }
 }
 
-// ---------- glisser-déposer ----------
+// ---------- glisser-déposer + sélection de la cible ----------
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let drag = null;
 const setPtr = e => { const r = canvas.getBoundingClientRect(); ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ptr, camera); };
 const tagAt = e => { setPtr(e); const h = ray.intersectObjects(tagGroup.children, true)[0]; let o = h && h.object; while (o && o.parent !== tagGroup) o = o.parent; return o || null; };
-function nearestSlot(point) { let best = 0, bd = 1e9; slotFrames.forEach((f, i) => { const d = f.pos.distanceToSquared(point); if (d < bd) { bd = d; best = i; } }); return best; }
-function setHot(i) { guideMeshes.forEach((m, k) => m.material = k === i ? guideMats.hot : guideMats.idle); }
+function nearestSlot(frames, point) { let best = 0, bd = 1e9; frames.forEach((f, i) => { const d = f.pos.distanceToSquared(point); if (d < bd) { bd = d; best = i; } }); return best; }
+function setHot(t, i) { capGuides.forEach((m, k) => m.material = t === 'cap' && k === i ? guideMats.hot : guideMats.idle); plateGuides.forEach((m, k) => m.material = t === 'plate' && k === i ? guideMats.hot : guideMats.idle); }
+let down = null;
 canvas.addEventListener('pointerdown', e => {
-  if (e.button !== 0) return; const g = tagAt(e); if (!g) return;
-  drag = { g, from: g.userData.slot, to: g.userData.slot, pid: e.pointerId }; controls.enabled = false; canvas.setPointerCapture(e.pointerId);
-  guides.visible = true; setHot(drag.to); canvas.style.cursor = 'grabbing';
+  if (e.button !== 0) return; down = { x: e.clientX, y: e.clientY }; const g = tagAt(e); if (!g) return;
+  drag = { g, from: { t: g.userData.t, slot: g.userData.slot }, to: { t: g.userData.t, slot: g.userData.slot }, pid: e.pointerId, moved: false }; controls.enabled = false; canvas.setPointerCapture(e.pointerId);
+  guides.visible = true; setHot(drag.to.t, drag.to.slot); canvas.style.cursor = 'grabbing';
 });
 canvas.addEventListener('pointermove', e => {
   if (!drag) { canvas.style.cursor = tagAt(e) ? 'grab' : ''; return; }
-  setPtr(e); const h = ray.intersectObject(cap.patch)[0];
-  if (h) { drag.to = nearestSlot(h.point); setHot(drag.to); const f = slotFrames[drag.to]; orient(drag.g, f, h.point.clone().addScaledVector(f.ez, 4)); }
+  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) drag.moved = true;
+  setPtr(e); const hc = ray.intersectObject(cap.patch)[0], hp = plateMesh && ray.intersectObject(plateMesh)[0];
+  const h = hp && (!hc || hp.distance < hc.distance) ? hp : hc; if (!h) return;
+  const t = h === hp ? 'plate' : 'cap'; drag.to = { t, slot: nearestSlot(framesOf(t), h.point) }; setHot(t, drag.to.slot);
+  const f = framesOf(t)[drag.to.slot]; orient(drag.g, f, h.point.clone().addScaledVector(f.ez, 4));
 });
-function endDrag() {
-  if (!drag) return; const { from, to } = drag; drag = null; controls.enabled = true; guides.visible = false; canvas.style.cursor = '';
-  if (to !== from) { const t = state.slots[to]; state.slots[to] = state.slots[from]; state.slots[from] = t; }
+function endDrag(e) {
+  if (!drag) return; const { from, to, moved } = drag; drag = null; controls.enabled = true; guides.visible = false; canvas.style.cursor = '';
+  if (!moved) { setTarget(from.t); layoutTags(); return; } // simple clic sur un tag : sélectionne casquette ou plaque
+  const A = slotsOf(from.t), B = slotsOf(to.t); const tmp = B[to.slot]; B[to.slot] = A[from.slot]; A[from.slot] = tmp;
   changed();
 }
-canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
-canvas.addEventListener('dblclick', e => { const g = tagAt(e); if (g) { state.slots[g.userData.slot] = null; changed(); } });
+canvas.addEventListener('pointerup', e => {
+  const wasDrag = !!drag; endDrag(e);
+  if (wasDrag || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) { down = null; return; }
+  down = null; setPtr(e); const objs = [cap.root, ...(plateMesh ? [plateGroup] : [])]; const h = ray.intersectObjects(objs, true)[0]; if (!h) return;
+  let o = h.object, onPlate = false; while (o) { if (o === plateGroup) onPlate = true; o = o.parent; }
+  setTarget(onPlate ? 'plate' : 'cap');
+});
+canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('dblclick', e => { const g = tagAt(e); if (g) { slotsOf(g.userData.t)[g.userData.slot] = null; changed(); } });
+
+function setTarget(t) {
+  state.target = t === 'plate' && state.plate.on ? 'plate' : 'cap'; save();
+  if (plateOutline) plateOutline.visible = state.target === 'plate'; // la plaque seule s'illumine ; la casquette sélectionnée ne change pas d'aspect
+  renderCaps(); renderCatalog(); renderSelection(); renderExport();
+}
 
 // ---------------- caméra ----------------
 const patchC = () => surfaceAt(PATCH.off, 0, 0);
 const VIEWS = {
   front: () => ({ pos: [0, 100, 460], tgt: [0, 60, 0] }),
   three: () => ({ pos: [330, 190, 340], tgt: [0, 55, -5] }),
-  side:  () => ({ pos: [480, 80, -10], tgt: [0, 60, -5] }),
+  side:  () => ({ pos: [state.plate.on ? -480 : 480, 80, -10], tgt: [0, 60, -5] }), // plaque à droite : on regarde le profil par la gauche
   top:   () => ({ pos: [0, 520, 40], tgt: [0, 60, -5] }),
+  plate: () => { if (!plateBox) return VIEWS.three(); const c = plateBox.centre, d = Math.max(plateBox.h, plateBox.w / camera.aspect) * 0.5 / Math.tan(20 * Math.PI / 180) * 1.35 + 20; return { pos: [c.x, c.y, c.z + d], tgt: [c.x, c.y, c.z] }; },
   tags:  () => { const s = patchC(); const p = s.pos.clone().addScaledVector(s.ez, 190); return { pos: [p.x, p.y, p.z], tgt: [s.pos.x, s.pos.y, s.pos.z] }; },
 };
 let anim = null;
 function goView(name, instant) {
-  const v = VIEWS[name](); const t1 = new THREE.Vector3(...v.tgt); const fit = name === 'tags' ? 1 : Math.max(1, 1.15 / camera.aspect);
+  const v = VIEWS[name](); const t1 = new THREE.Vector3(...v.tgt); let fit = name === 'tags' || name === 'plate' ? 1 : Math.max(1, 1.15 / camera.aspect);
+  if (state.plate.on && plateBox && ['front', 'three', 'top'].includes(name)) { const R = 83 + plateBox.w + 25; fit *= Math.max(1, (R + 90) / 2 / 105); t1.x += (R - 90) / 2 * 0.9; v.pos[0] += (R - 90) / 2 * 0.9; }
   const p1 = new THREE.Vector3(...v.pos).sub(t1).multiplyScalar(fit).add(t1);
   if (instant) { camera.position.copy(p1); controls.target.copy(t1); controls.update(); return; }
   anim = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1, t1 };
@@ -150,9 +207,27 @@ renderer.setAnimationLoop(() => {
 // ---------------- UI ----------------
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 3200); }
 
+function plateChanged(view) { buildPlate(); layoutTags(); renderCaps(); renderCatalog(); renderSelection(); renderExport(); save(); if (view) goView(view); }
+function setPlateSize(cols, rows) {
+  const P = state.plate; const next = Array(cols * rows).fill(null), over = [];
+  P.slots.forEach((id, i) => { if (!id) return; const r = Math.floor(i / P.cols), c = i % P.cols; if (r < rows && c < cols) next[r * cols + c] = id; else over.push(id); });
+  for (const id of over) { const k = next.indexOf(null); if (k < 0) return toast('Retirez des tags de la plaque avant de la réduire'); next[k] = id; }
+  Object.assign(P, { cols, rows, slots: next }); plateChanged('plate');
+}
 function renderCaps() {
-  $('#caps').innerHTML = CAP_COLORS.map(c => `<button class="cap ${c.id === state.cap ? 'on' : ''}" data-id="${c.id}"><i style="background:${c.sw || c.hex}"></i>${c.name}</button>`).join('');
-  $('#caps').querySelectorAll('button').forEach(b => b.onclick = () => { state.cap = b.dataset.id; save(); refreshColors(); renderCaps(); });
+  $('#vPlate').hidden = !state.plate.on;
+  const P = state.plate, tgt = curTarget(), sz = plateSize(P.cols, P.rows);
+  const stepper = (k, label) => `<span class="st"><em>${label}</em><button data-k="${k}" data-d="-1" ${P[k] <= 1 ? 'disabled' : ''}>−</button><b>${P[k]}</b><button data-k="${k}" data-d="1" ${P[k] >= MAX_N ? 'disabled' : ''}>+</button></span>`;
+  $('#caps').innerHTML = CAP_COLORS.map(c => `<button class="cap ${c.id === state.cap ? 'on' : ''} ${c.id === state.cap && tgt === 'cap' ? 'tgt' : ''}" data-id="${c.id}"><i style="background:${c.sw || c.hex}"></i>${c.name}</button>`).join('');
+  $('#caps').querySelectorAll('button').forEach(b => b.onclick = () => { state.cap = b.dataset.id; refreshColors(); setTarget('cap'); });
+  $('#plateBox').innerHTML = P.on
+    ? `<div class="plate ${tgt === 'plate' ? 'on tgt' : ''}"><button class="ptile" id="selPlate"><i></i><span>Plaque noire<small>${P.cols} × ${P.rows} · ${sz.w.toFixed(0)} × ${sz.h.toFixed(0)} mm</small></span></button>
+        <div class="steps">${stepper('cols', 'Col.')}${stepper('rows', 'Lig.')}</div><button class="x" id="rmPlate" title="Retirer la plaque">×</button></div>`
+    : `<button class="ghost wide" id="addPlate">+ Ajouter une plaque noire (jusqu'à ${MAX_N} × ${MAX_N})</button>`;
+  const add = $('#addPlate'); if (add) add.onclick = () => { state.plate.on = true; state.target = 'plate'; plateChanged('three'); };
+  const sel = $('#selPlate'); if (sel) sel.onclick = () => setTarget('plate');
+  const rm = $('#rmPlate'); if (rm) rm.onclick = () => { if (totalPlate() && !confirm(`Retirer la plaque et ses ${totalPlate()} tag(s) ?`)) return; state.plate.on = false; state.plate.slots.fill(null); state.target = 'cap'; plateChanged(); };
+  $('#plateBox').querySelectorAll('.st button').forEach(b => b.onclick = () => setPlateSize(P.cols + (b.dataset.k === 'cols' ? +b.dataset.d : 0), P.rows + (b.dataset.k === 'rows' ? +b.dataset.d : 0)));
 }
 
 let query = '';
@@ -162,11 +237,11 @@ function renderCatalog() {
   for (const f of FAMILIES) {
     const tags = TAGS.filter(t => t.family === f && (!q || (f + ' ' + t.label + ' ' + t.id).toLowerCase().includes(q)));
     if (!tags.length) continue; shown += tags.length;
-    const nSel = state.slots.filter(id => id && TAG_BY_ID[id].family === f).length;
+    const nSel = slotsOf(curTarget()).filter(id => id && TAG_BY_ID[id].family === f).length;
     const el = document.createElement('div'); el.className = 'fam' + (q || state.open.includes(f) ? ' open' : '');
     const c = state.fam[f];
     el.innerHTML = `<div class="hd"><span class="chev">▶</span><span class="nm">${f}</span>${nSel ? `<span class="n">${nSel}</span>` : ''}
-      <span class="cols"><button class="dot" data-k="plate" title="Couleur du tag (plaque)" style="background:${c.plate}"></button><button class="dot" data-k="text" title="Couleur de l'écriture" style="background:${c.text}"></button></span></div>
+      <span class="cols"><button class="dot" data-k="plate" title="Couleur du fond (la plaque du tag)"><i style="background:${c.plate}"></i>Fond</button><button class="dot" data-k="text" title="Couleur de l'écriture"><i style="background:${c.text}"></i>Écriture</button></span></div>
       <div class="chips">${tags.map(t => `<button class="chip ${countOf(t.id) ? 'on' : ''}" data-id="${t.id}">${t.label}</button>`).join('')}</div>`;
     el.querySelector('.hd').onclick = e => { if (e.target.closest('.dot')) return; el.classList.toggle('open'); state.open = el.classList.contains('open') ? [...new Set([...state.open, f])] : state.open.filter(x => x !== f); save(); };
     el.querySelectorAll('.dot').forEach(d => d.onclick = e => { e.stopPropagation(); openPicker(d, f, d.dataset.k); });
@@ -178,26 +253,34 @@ function renderCatalog() {
 }
 $('#search').oninput = e => { query = e.target.value; renderCatalog(); };
 
-function addTag(id) { const i = state.slots.indexOf(null); if (i < 0) { toast(`Zone pleine : ${MAX_TAGS} tags maximum (${PATCH.w} × ${PATCH.h} mm)`); return false; } state.slots[i] = id; return true; }
-function removeTag(id) { const i = state.slots.lastIndexOf(id); if (i >= 0) state.slots[i] = null; }
-function toggleTag(id) { if (countOf(id)) state.slots = state.slots.map(x => (x === id ? null : x)); else if (!addTag(id)) return; changed(); }
-function setQty(id, d) { if (d > 0) { if (!addTag(id)) return; } else if (d === -99) state.slots = state.slots.map(x => (x === id ? null : x)); else removeTag(id); changed(); }
-$('#clear').onclick = () => { state.slots.fill(null); changed(); };
+function addTag(id) { const t = curTarget(), L = slotsOf(t), i = L.indexOf(null);
+  if (i < 0) { toast(t === 'plate' ? `Plaque pleine : ${L.length} tags (${state.plate.cols} × ${state.plate.rows}). Agrandissez-la avec + / −` : `Zone pleine : ${MAX_TAGS} tags maximum (${PATCH.w} × ${PATCH.h} mm)`); return false; } L[i] = id; return true; }
+function removeTag(id, t = curTarget()) { const L = slotsOf(t), i = L.lastIndexOf(id); if (i >= 0) L[i] = null; }
+function toggleTag(id) { const t = curTarget(); if (countOf(id, t)) slotsOf(t).forEach((x, i, L) => { if (x === id) L[i] = null; }); else if (!addTag(id)) return; changed(); }
+function setQty(id, d, t) { if (d > 0) { if (t !== curTarget()) { state.target = t; } if (!addTag(id)) return; } else if (d === -99) slotsOf(t).forEach((x, i, L) => { if (x === id) L[i] = null; }); else removeTag(id, t); changed(); }
+$('#clear').onclick = () => { state.slots.fill(null); state.plate.slots.fill(null); changed(); };
 
 function renderSelection() {
-  $('#selCount').textContent = `${total()} / ${MAX_TAGS}`;
-  const r = $('#selection'); const ids = [...new Set(state.slots.filter(Boolean))];
-  if (!ids.length) { r.innerHTML = '<div class="empty">Aucun tag. Ouvrez une famille et cliquez sur les filtres.</div>'; return; }
-  r.innerHTML = ids.map(id => { const t = TAG_BY_ID[id], c = state.fam[t.family];
-    return `<div class="sel"><span class="prev" style="background:${c.plate};color:${c.text}">Aa</span><span>${t.id}</span>
-      <span class="qty"><button data-d="-1" data-id="${t.id}">−</button>${countOf(id)}<button data-d="1" data-id="${t.id}">+</button></span><button class="x" data-d="-99" data-id="${t.id}" title="Retirer">×</button></div>`; }).join('');
-  r.querySelectorAll('button').forEach(b => b.onclick = () => setQty(b.dataset.id, +b.dataset.d));
+  const T = state.plate.on ? ['cap', 'plate'] : ['cap'];
+  $('#selCount').textContent = state.plate.on ? `${total()} / ${MAX_TAGS} + ${totalPlate()} / ${maxOf('plate')}` : `${total()} / ${MAX_TAGS}`;
+  const r = $('#selection'); let html = '';
+  for (const t of T) {
+    const ids = [...new Set(slotsOf(t).filter(Boolean))];
+    if (T.length > 1) html += `<div class="sgrp ${curTarget() === t ? 'tgt' : ''}">${t === 'cap' ? 'Casquette' : 'Plaque noire'}<small>${slotsOf(t).filter(Boolean).length} / ${maxOf(t)}</small></div>`;
+    if (!ids.length) { html += '<div class="empty">' + (t === 'cap' && T.length === 1 ? 'Aucun tag. Ouvrez une famille et cliquez sur les filtres.' : 'Aucun tag.') + '</div>'; continue; }
+    html += ids.map(id => { const tg = TAG_BY_ID[id], c = state.fam[tg.family];
+      return `<div class="sel"><span class="prev" style="background:${c.plate};color:${c.text}">Aa</span><span>${tg.id}</span>
+      <span class="qty"><button data-d="-1" data-t="${t}" data-id="${tg.id}">−</button>${countOf(id, t)}<button data-d="1" data-t="${t}" data-id="${tg.id}">+</button></span><button class="x" data-d="-99" data-t="${t}" data-id="${tg.id}" title="Retirer">×</button></div>`; }).join('');
+  }
+  r.innerHTML = html;
+  r.querySelectorAll('button').forEach(b => b.onclick = () => setQty(b.dataset.id, +b.dataset.d, b.dataset.t));
 }
 
 function currentPlan() {
-  const list = instances().map(x => x.tag);
-  const usage = new Map(); const add = h => usage.set(h.toLowerCase(), (usage.get(h.toLowerCase()) || 0) + 1);
+  const list = [...instances(), ...plateInstances()].map(x => x.tag);
+  const usage = new Map(); const add = (h, n = 1) => usage.set(h.toLowerCase(), (usage.get(h.toLowerCase()) || 0) + n);
   for (const t of list) { add(state.fam[t.family].plate); add(state.fam[t.family].text); }
+  if (state.plate.on) add(PLATE_HEX, 1000); // la plaque garde toujours son extrudeur noir
   return { list, ...assignExtruders(usage) };
 }
 function renderExport() {
@@ -205,8 +288,9 @@ function renderExport() {
   $('#filaments').innerHTML = plan.filaments.map((h, i) => `<div><i style="background:${h}"></i>Extrudeur ${i + 1} : ${colorName(h)}</div>`).join('') || '<div class="empty">Choisissez des tags pour préparer l\'export.</div>';
   const hint = $('#exportHint');
   if (plan.merged.length) { hint.className = 'hint warn'; hint.textContent = `L'imprimante a 4 extrudeurs : ${plan.merged.length} couleur(s) peu utilisée(s) seront remplacées par la plus proche (${plan.merged.map(m => colorName(m.from) + ' → ' + colorName(m.to)).join(', ')}).`; }
-  else { hint.className = 'hint'; hint.textContent = 'Le 3MF s\'ouvre dans Snapmaker Orca / OrcaSlicer : tags à plat sur le plateau 270 × 270 mm, même disposition que sur la casquette.'; }
-  $('#export3mf').disabled = !plan.list.length;
+  else { hint.className = 'hint'; hint.textContent = state.lock ? 'Le fichier .ctag est chiffré : seul le détenteur de la clé privée peut le rouvrir (page /dechiffrer.html) et obtenir le 3MF pour Snapmaker Orca.' : 'Le 3MF s\'ouvre dans Snapmaker Orca / OrcaSlicer : tags à plat sur le plateau 270 × 270 mm, même disposition que sur la casquette.'; }
+  $('#export3mf').disabled = !(plan.list.length || state.plate.on);
+  $('#lockOn').checked = state.lock; $('#export3mf').textContent = state.lock ? 'Exporter (fichier chiffré)' : 'Exporter le projet 3MF';
 }
 
 function changed() { save(); layoutTags(); renderCatalog(); renderSelection(); renderExport(); }
@@ -236,25 +320,38 @@ function download(name, data, type) {
 }
 const stamp = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
 
-$('#export3mf').onclick = () => {
-  const plan = currentPlan(); if (!plan.list.length) return;
-  const inst = instances(), BED = 270, PX = 26, PY = 16;
-  // mêmes positions relatives que sur la casquette (grille de cases), à plat au centre du plateau, compactées sur les lignes/colonnes utilisées
-  const rowsUsed = [...new Set(inst.map(x => Math.floor(x.slot / PATCH.cols)))].sort((a, b) => a - b);
-  const colsUsed = [...new Set(inst.map(x => x.slot % PATCH.cols))].sort((a, b) => a - b);
-  const items = inst.map(({ tag, slot }) => {
-    const r = rowsUsed.indexOf(Math.floor(slot / PATCH.cols)), c = colsUsed.indexOf(slot % PATCH.cols); const f = state.fam[tag.family]; const { plate, text } = tagTris(tag.id);
-    return { name: tag.id, plate, text, x: BED / 2 + (c - (colsUsed.length - 1) / 2) * PX, y: BED / 2 + ((rowsUsed.length - 1) / 2 - r) * PY,
-      plateExt: plan.map.get(f.plate.toLowerCase()), textExt: plan.map.get(f.text.toLowerCase()) };
-  });
-  download(`casquette_tags_${stamp()}.3mf`, build3mf(items, SCALE, plan.filaments.map(hex => ({ hex })), 'Tags casquette'), 'model/3mf');
-  toast(`3MF exporté : ${items.length} tag(s), ${plan.filaments.length} extrudeur(s)`);
+$('#lockOn').onchange = e => { state.lock = e.target.checked; save(); renderExport(); };
+$('#export3mf').onclick = async () => {
+  const plan = currentPlan(); const capI = instances(), plI = plateInstances(); if (!plan.list.length && !state.plate.on) return;
+  const BED = 270, PX = 26, PY = 16, ext = f => ({ plateExt: plan.map.get(f.plate.toLowerCase()), textExt: plan.map.get(f.text.toLowerCase()) });
+  const tagItem = (tag, x, y) => { const f = state.fam[tag.family]; const { plate, text } = tagTris(tag.id); return { name: tag.id, plate, text, x, y, ...ext(f) }; };
+  let items = [], warn = '';
+  if (!state.plate.on) {
+    // mêmes positions relatives que sur la casquette (grille de cases), à plat au centre du plateau, compactées sur les lignes/colonnes utilisées
+    const rowsUsed = [...new Set(capI.map(x => Math.floor(x.slot / PATCH.cols)))].sort((a, b) => a - b);
+    const colsUsed = [...new Set(capI.map(x => x.slot % PATCH.cols))].sort((a, b) => a - b);
+    items = capI.map(({ tag, slot }) => tagItem(tag, BED / 2 + (colsUsed.indexOf(slot % PATCH.cols) - (colsUsed.length - 1) / 2) * PX, BED / 2 + ((rowsUsed.length - 1) / 2 - rowsUsed.indexOf(Math.floor(slot / PATCH.cols))) * PY));
+  } else {
+    // plaque en haut, puis TOUS les tags (casquette puis plaque) rangés ensemble en un seul bloc dessous
+    const { cols, rows } = state.plate, { w, h } = plateSize(cols, rows);
+    const all = [...capI.map(x => x.tag), ...plI.map(x => x.tag)], nc = Math.max(1, Math.min(10, all.length)), nr = Math.ceil(all.length / nc);
+    const GAP = all.length ? 8 : 0, totalH = h + GAP + nr * PY, top = (BED - totalH) / 2;
+    if (totalH > BED - 4 || w > BED) warn = ' — attention : ça dépasse du plateau 270 × 270 mm';
+    items.push({ name: `Plaque ${cols}x${rows}`, single: true, mesh: plateTris(cols, rows), scale: 1, ext: plan.map.get(PLATE_HEX), x: BED / 2, y: BED - top - h / 2 });
+    all.forEach((tag, k) => { const r = Math.floor(k / nc), c = k % nc, inRow = Math.min(nc, all.length - r * nc);
+      items.push(tagItem(tag, BED / 2 + (c - (inRow - 1) / 2) * PX, BED - top - h - GAP - PY / 2 - r * PY)); });
+  }
+  const bytes = build3mf(items, SCALE, plan.filaments.map(hex => ({ hex })), 'Tags casquette');
+  const n = plan.list.length;
+  if (state.lock) { try { download(`casquette_tags_${stamp()}.ctag`, await lock(bytes), 'application/octet-stream'); toast(`Export chiffré : ${n} tag(s)${state.plate.on ? ' + plaque' : ''}${warn}`); } catch (e) { toast('Chiffrement impossible : ' + e.message); } return; }
+  download(`casquette_tags_${stamp()}.3mf`, bytes, 'model/3mf');
+  toast(`3MF exporté : ${n} tag(s)${state.plate.on ? ' + plaque' : ''}, ${plan.filaments.length} extrudeur(s)${warn}`);
 };
 
 function recapRows() {
-  const plan = currentPlan(); const ids = [...new Set(state.slots.filter(Boolean))];
+  const plan = currentPlan(); const ids = [...new Set([...state.slots, ...(state.plate.on ? state.plate.slots : [])].filter(Boolean))];
   return { plan, rows: ids.map(id => { const t = TAG_BY_ID[id], f = state.fam[t.family];
-    return { famille: t.family, tag: t.id, qte: countOf(id), plaque: colorName(f.plate), ecriture: colorName(f.text), ext_plaque: plan.map.get(f.plate.toLowerCase()), ext_ecriture: plan.map.get(f.text.toLowerCase()) }; }) };
+    return { famille: t.family, tag: t.id, qte: countOf(id, 'cap') + (state.plate.on ? countOf(id, 'plate') : 0), plaque: colorName(f.plate), ecriture: colorName(f.text), ext_plaque: plan.map.get(f.plate.toLowerCase()), ext_ecriture: plan.map.get(f.text.toLowerCase()) }; }) };
 }
 $('#exportCsv').onclick = () => {
   const { rows } = recapRows(); if (!rows.length) return toast('Aucun tag sélectionné');
@@ -277,7 +374,7 @@ $('#snap').onclick = () => { renderer.clear(); renderer.render(bgScene, bgCam); 
 // ---------------- démarrage ----------------
 (async function init() {
   await Promise.all([loadTagData(), loadEnv(), cap.ready]);
-  resize(); refreshColors(); renderCaps(); layoutTags(); renderCatalog(); renderSelection(); renderExport(); goView('three', true);
+  resize(); refreshColors(); buildPlate(); renderCaps(); layoutTags(); renderCatalog(); renderSelection(); renderExport(); goView('three', true);
   $('#loading').classList.add('done');
-  window.__app = { state, scene, camera, controls, goView, slotFrames, renderer };
+  window.__app = { state, scene, camera, controls, goView, slotFrames, renderer, setTarget };
 })();
