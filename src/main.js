@@ -5,7 +5,7 @@ import { FAMILIES, TAGS, TAG_BY_ID, TAG_SIZE, loadTagData, tagGeometries, tagTri
 import { PRESETS, colorName, assignExtruders } from './colors.js';
 import { build3mf } from './export3mf.js';
 import { PITCH_U, PITCH_V, MAX_N, PLATE_T, plateSize, plateGeometry, plateRing, plateTris } from './plate.js';
-import { lock } from './lock.js';
+import { zipWithPassword } from './zipcrypt.js';
 import { buildSvg } from './svg.js';
 
 const MAX_TAGS = PATCH.cols * PATCH.rows;
@@ -317,8 +317,8 @@ function renderExport() {
   const n3 = plan.list3d.length, nw = plan.listWood.length;
   $('#filaments').style.display = n3 || state.plate.on ? '' : 'none';
   if (plan.merged.length) { hint.className = 'hint warn'; hint.textContent = `L'imprimante a 4 extrudeurs : ${plan.merged.length} couleur(s) peu utilisée(s) seront remplacées par la plus proche (${plan.merged.map(m => colorName(m.from) + ' → ' + colorName(m.to)).join(', ')}).`; }
-  else { hint.className = 'hint'; hint.textContent = 'Les fichiers exportés sont chiffrés : seul le propriétaire peut les ouvrir. ' + (nw ? `Export : ${n3 || state.plate.on ? '1 fichier 3MF (' + n3 + ' tag' + (n3 > 1 ? 's' : '') + (state.plate.on ? ' + plaque' : '') + ' en couleur) + ' : ''}1 fichier SVG (${nw} tag${nw > 1 ? 's' : ''} en bois gravé).` : 'Le 3MF s\'ouvre dans Snapmaker Orca / OrcaSlicer : tags à plat sur le plateau 270 × 270 mm.'); }
-  $('#export3mf').textContent = 'Exporter (fichiers chiffrés)';
+  else { hint.className = 'hint'; hint.textContent = 'Un .zip protégé par mot de passe contient ' + (nw ? `${n3 || state.plate.on ? 'le 3MF (' + n3 + ' tag' + (n3 > 1 ? 's' : '') + (state.plate.on ? ' + plaque' : '') + ' en couleur) et ' : ''}le SVG (${nw} tag${nw > 1 ? 's' : ''} en bois gravé).` : 'le 3MF (tags à plat sur le plateau 270 × 270 mm, pour Snapmaker Orca).'); }
+  $('#export3mf').textContent = 'Exporter (.zip protégé)';
   $('#export3mf').disabled = !(n3 || nw || state.plate.on);
 }
 
@@ -349,8 +349,8 @@ function download(name, data, type) {
 }
 const stamp = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
 
-// L'export est TOUJOURS chiffré (clé publique intégrée ; seul le propriétaire, avec sa clé et son code, peut l'ouvrir)
-async function deliver(name, bytes) { download(name, await lock(bytes), 'application/octet-stream'); await new Promise(r => setTimeout(r, 450)); }
+// L'export est un .zip protégé par mot de passe (double-clic + code pour l'ouvrir, aucune autre appli nécessaire)
+const ZIP_CODE = 'poupy';
 $('#export3mf').onclick = async () => {
   const plan = currentPlan(); const capAll = instances(), plAll = plateInstances();
   const capI = capAll.filter(x => !isWood(x.tag)), plI = plAll.filter(x => !isWood(x.tag));
@@ -358,7 +358,7 @@ $('#export3mf').onclick = async () => {
   if (!capI.length && !plI.length && !woodTags.length && !state.plate.on) return;
   const BED = 270, PX = 26, PY = 16, ext = f => ({ plateExt: plan.map.get(f.plate.toLowerCase()), textExt: plan.map.get(f.text.toLowerCase()) });
   const tagItem = (tag, x, y) => { const f = state.fam[tag.family]; const { plate, text } = tagTris(tag.id); return { name: tag.id, plate, text, x, y, ...ext(f) }; };
-  const done = []; let warn = '';
+  const done = [], files = []; let warn = '';
   try {
     if (capI.length || plI.length || state.plate.on) { // 3MF : tags en relief + couleurs (+ plaque)
       let items = [];
@@ -375,40 +375,19 @@ $('#export3mf').onclick = async () => {
         all.forEach((tag, k) => { const r = Math.floor(k / nc), c = k % nc, inRow = Math.min(nc, all.length - r * nc);
           items.push(tagItem(tag, BED / 2 + (c - (inRow - 1) / 2) * PX, BED - top - h - GAP - PY / 2 - r * PY)); });
       }
-      await deliver(`casquette_tags_${stamp()}.3mf.ctag`, build3mf(items, SCALE, plan.filaments.map(hex => ({ hex })), 'Tags casquette')); done.push(`3MF (${plan.list3d.length} tag${plan.list3d.length > 1 ? 's' : ''}${state.plate.on ? ' + plaque' : ''})`);
+      files.push({ name: `casquette_tags_${stamp()}.3mf`, data: build3mf(items, SCALE, plan.filaments.map(hex => ({ hex })), 'Tags casquette') }); done.push(`3MF (${plan.list3d.length} tag${plan.list3d.length > 1 ? 's' : ''}${state.plate.on ? ' + plaque' : ''})`);
     }
     if (woodTags.length) { // SVG : tags en bois gravés
       const nc = Math.min(10, woodTags.length);
       const svg = buildSvg(woodTags.map((tag, k) => { const r = Math.floor(k / nc), c = k % nc, inRow = Math.min(nc, woodTags.length - r * nc), { plate, text } = tagTris(tag.id); return { name: tag.id, plate, text, x: (c - (inRow - 1) / 2) * 26, y: -r * 16 }; }), SCALE, 'Wooden Tag');
-      await deliver(`wooden_tags_${stamp()}.svg.ctag`, new TextEncoder().encode(svg)); done.push(`SVG (${woodTags.length} tag${woodTags.length > 1 ? 's' : ''} bois)`);
+      files.push({ name: `wooden_tags_${stamp()}.svg`, data: new TextEncoder().encode(svg) }); done.push(`SVG (${woodTags.length} tag${woodTags.length > 1 ? 's' : ''} bois)`);
     }
-    toast('Exporté (chiffré) : ' + done.join(' + ') + warn);
+    download(`casquette_tags_${stamp()}.zip`, zipWithPassword(files, ZIP_CODE), 'application/zip'); toast('Exporté (zip protégé) : ' + done.join(' + ') + warn);
   } catch (e) { toast('Export impossible : ' + e.message); }
 };
 
-function recapRows() {
-  const plan = currentPlan(); const ids = [...new Set([...state.slots, ...(state.plate.on ? state.plate.slots : [])].filter(Boolean))];
-  return { plan, rows: ids.map(id => { const t = TAG_BY_ID[id], f = state.fam[t.family];
-    return { famille: t.family, tag: disp(t.id), qte: countOf(id, 'cap') + (state.plate.on ? countOf(id, 'plate') : 0), plaque: f.wood ? 'Bois (Wooden Tag)' : colorName(f.plate), ecriture: f.wood ? 'Gravé' : colorName(f.text), ext_plaque: f.wood ? '' : plan.map.get(f.plate.toLowerCase()), ext_ecriture: f.wood ? '' : plan.map.get(f.text.toLowerCase()) }; }) };
-}
-$('#exportCsv').onclick = () => {
-  const { rows } = recapRows(); if (!rows.length) return toast('Aucun tag sélectionné');
-  const cap = (CAP_COLORS.find(c => c.id === state.cap) || CAP_COLORS[0]).name;
-  const csv = ['Casquette;Famille;Tag;Quantité;Couleur plaque;Couleur écriture;Extrudeur plaque;Extrudeur écriture',
-    ...rows.map(r => [cap, r.famille, r.tag, r.qte, r.plaque, r.ecriture, r.ext_plaque, r.ext_ecriture].join(';'))].join('\n');
-  download(`commande_tags_${stamp()}.csv`, '﻿' + csv, 'text/csv;charset=utf-8');
-};
-$('#exportTxt').onclick = () => {
-  const { rows, plan } = recapRows(); if (!rows.length) return toast('Aucun tag sélectionné');
-  const cap = (CAP_COLORS.find(c => c.id === state.cap) || CAP_COLORS[0]).name;
-  const txt = [`RÉCAPITULATIF DE COMMANDE — ${new Date().toLocaleDateString('fr-FR')}`, `Casquette : ${cap}`, `Zone velcro : ${PATCH.w} × ${PATCH.h} mm — ${total()} tag(s) (22 × 12 × 3 mm)`, '',
-    ...rows.map(r => `• ${r.tag} × ${r.qte}  —  plaque ${r.plaque}, écriture ${r.ecriture}`), '',
-    'Extrudeurs :', ...plan.filaments.map((h, i) => `  ${i + 1} = ${colorName(h)} (${h})`),
-    ...(plan.merged.length ? ['', 'Attention : couleurs rapprochées (4 extrudeurs max) : ' + plan.merged.map(m => `${colorName(m.from)} → ${colorName(m.to)}`).join(', ')] : [])].join('\n');
-  download(`commande_tags_${stamp()}.txt`, txt, 'text/plain;charset=utf-8');
-};
-$('#snap').onclick = () => { renderer.clear(); renderer.render(bgScene, bgCam); renderer.clearDepth(); renderer.render(scene, camera); canvas.toBlob(b => download(`casquette_${stamp()}.png`, b, 'image/png')); };
-
+$('#fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else $('#stage').requestFullscreen && $('#stage').requestFullscreen(); };
+addEventListener('fullscreenchange', () => setTimeout(resize, 60));
 // ---------------- démarrage ----------------
 (async function init() {
   await Promise.all([loadTagData(), loadEnv(), cap.ready]);
