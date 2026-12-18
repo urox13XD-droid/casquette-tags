@@ -20,7 +20,7 @@ const defFam = () => Object.fromEntries(FAMILIES.map(f => [f, { plate: '#16171a'
 const isWood = tag => !!state.fam[tag.family].wood;
 let state = { cap: 'kaki', fam: defFam(), slots: Array(MAX_TAGS).fill(null), open: [], target: 'cap', plate: { on: false, cols: 4, rows: 4, slots: Array(16).fill(null) } };
 try {
-  const s = JSON.parse(localStorage.getItem(KEY));
+  const s = null; // la casquette repart toujours vide à l'ouverture de la page
   if (s) {
     state = { ...state, ...s, fam: { ...state.fam, ...s.fam } };
     if (!Array.isArray(s.slots) && Array.isArray(s.sel)) { // ancienne version : liste + quantités
@@ -267,7 +267,7 @@ function renderCatalog() {
     const el = document.createElement('div'); el.className = 'fam' + (q || state.open.includes(f) ? ' open' : '');
     const c = state.fam[f];
     el.innerHTML = `<div class="hd"><span class="chev">▶</span><span class="nm">${f}</span>${nSel ? `<span class="n">${nSel}</span>` : ''}
-      <span class="cols"><button class="wd ${c.wood ? 'on' : ''}" data-k="wood" title="Wooden Tag : tags en bois, gravés sans relief (export SVG)">Wood</button>${c.wood ? '' : `<button class="dot" data-k="plate" title="Couleur du fond (la plaque du tag)"><i style="background:${c.plate}"></i>Fond</button><button class="dot" data-k="text" title="Couleur de l'écriture"><i style="background:${c.text}"></i>Écriture</button>`}</span></div>
+      <span class="cols"><button class="wd ${c.wood ? 'on' : ''}" data-k="wood" title="Wooden Tag : tags en bois, gravés sans relief (export SVG)"><i></i>Wood</button>${c.wood ? '' : `<button class="dot" data-k="plate" title="Couleur du fond (la plaque du tag)"><i style="background:${c.plate}"></i>Fond</button><button class="dot" data-k="text" title="Couleur de l'écriture"><i style="background:${c.text}"></i>Écriture</button>`}</span></div>
       <div class="chips">${tags.map(t => `<button class="chip ${countOf(t.id) ? 'on' : ''}" data-id="${t.id}">${disp(t.label)}</button>`).join('')}</div>`;
     el.querySelector('.hd').onclick = e => { if (e.target.closest('.dot, .wd')) return; el.classList.toggle('open'); state.open = el.classList.contains('open') ? [...new Set([...state.open, f])] : state.open.filter(x => x !== f); save(); };
     el.querySelector('.wd').onclick = e => { e.stopPropagation(); state.fam[f].wood = !state.fam[f].wood; save(); layoutTags(); renderCatalog(); renderSelection(); renderExport(); };
