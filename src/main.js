@@ -381,7 +381,7 @@ $('#export3mf').onclick = async () => {
   } catch (e) { toast('Export impossible : ' + e.message); }
 };
 
-$('#fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else $('#stage').requestFullscreen && $('#stage').requestFullscreen(); };
+$('#fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }; // toute la page : le panneau de gauche reste présent
 addEventListener('fullscreenchange', () => setTimeout(resize, 60));
 // ---------------- démarrage ----------------
 (async function init() {
