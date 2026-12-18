@@ -338,11 +338,6 @@ function openPicker(anchor, fam, k) {
   pop.style.left = Math.min(r.left, innerWidth - 220) + 'px'; pop.style.top = Math.min(r.bottom + 8, innerHeight - 190) + 'px';
 }
 addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('.dot')) pop.hidden = true; });
-$('#applyAll').onclick = () => {
-  const f = lastEdited || FAMILIES.find(x => state.slots.some(id => id && TAG_BY_ID[id].family === x)) || FAMILIES[0];
-  const c = state.fam[f]; for (const x of FAMILIES) state.fam[x] = { ...state.fam[x], plate: c.plate, text: c.text, wood: c.wood }; save(); refreshColors(); renderCatalog(); renderSelection(); renderExport(); toast(`Couleurs de « ${f} » appliquées à toutes les familles`);
-};
-
 // ---------------- exports ----------------
 function download(name, data, type) {
   const url = URL.createObjectURL(new Blob([data], { type })); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
