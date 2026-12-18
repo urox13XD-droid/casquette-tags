@@ -109,8 +109,12 @@ button.wide{width:100%}
 /* catalogue : une carte par famille, nom en gras, choix sur un fond gris plus clair */
 .fam{border:0;margin-bottom:9px;background:#1b1b1f;border-radius:3px;overflow:hidden}
 .fam>.hd{padding:11px 10px;background:#25252b}
-.fam>.hd .nm{font:700 19px "Barlow Condensed",sans-serif;letter-spacing:.05em}
+.fam>.hd .nm{font:700 17px "Barlow Condensed",sans-serif;letter-spacing:.05em}
 .chips{background:#38383f;padding:10px 10px 12px;gap:6px}
 .chip{background:#4a4a52;border-color:#5a5a63;color:#f1f1ee;font-size:12.5px;padding:5px 10px}
 .chip:hover{border-color:#fff}
 .chip.on{background:var(--paper);border-color:var(--paper);color:#0b0b0c}
+
+.wd{height:24px;padding:0 9px;border-radius:2px;border:1px solid #6a6a73;background:#33333a;color:#d8d8d4;font:700 10.5px "Barlow Condensed",sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.wd:hover{border-color:#fff}
+.wd.on{background:#c99a62;border-color:#e3b87f;color:#2a1608}

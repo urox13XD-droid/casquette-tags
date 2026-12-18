@@ -16,8 +16,9 @@ const BG_ROT = 3.3;
 const disp = t => String(t).replace(/(\d)-(?=\d)/g, '$1/'); // affichage : « 1/2 » plutôt que « 1-2 » (le STL garde son tiret)
 
 // ---------------- état ----------------
-const defFam = () => Object.fromEntries(FAMILIES.map(f => [f, { plate: '#16171a', text: '#f2f2f0' }]));
-let state = { cap: 'kaki', fam: defFam(), slots: Array(MAX_TAGS).fill(null), open: [], target: 'cap', lock: true, wood: false, plate: { on: false, cols: 4, rows: 4, slots: Array(16).fill(null) } };
+const defFam = () => Object.fromEntries(FAMILIES.map(f => [f, { plate: '#16171a', text: '#f2f2f0', wood: false }]));
+const isWood = tag => !!state.fam[tag.family].wood;
+let state = { cap: 'kaki', fam: defFam(), slots: Array(MAX_TAGS).fill(null), open: [], target: 'cap', plate: { on: false, cols: 4, rows: 4, slots: Array(16).fill(null) } };
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
   if (s) {
@@ -142,9 +143,9 @@ function layoutTags() {
     for (const { tag, slot } of list) {
       const g = new THREE.Group(); const geo = tagGeometries(tag.id), m = famMat(tag.family);
       let a, b;
-      if (state.wood) { a = new THREE.Mesh(woodGeo(tag.id), woodMat); a.scale.z = 1.5; b = new THREE.Mesh(geo.text, burnMat); b.scale.z = 0.02; b.position.z = 2.96; }
+      if (isWood(tag)) { a = new THREE.Mesh(woodGeo(tag.id), woodMat); a.scale.z = 1.5; b = new THREE.Mesh(geo.text, burnMat); b.scale.z = 0.02; b.position.z = 2.96; }
       else { a = new THREE.Mesh(geo.plate, m.plate); b = new THREE.Mesh(geo.text, m.text); }
-      a.castShadow = true; b.castShadow = !state.wood; g.add(a, b);
+      a.castShadow = true; b.castShadow = !isWood(tag); g.add(a, b);
       g.userData.slot = slot; g.userData.t = t; orient(g, framesOf(t)[slot]); tagGroup.add(g);
     }
   }
@@ -266,9 +267,10 @@ function renderCatalog() {
     const el = document.createElement('div'); el.className = 'fam' + (q || state.open.includes(f) ? ' open' : '');
     const c = state.fam[f];
     el.innerHTML = `<div class="hd"><span class="chev">▶</span><span class="nm">${f}</span>${nSel ? `<span class="n">${nSel}</span>` : ''}
-      <span class="cols"><button class="dot" data-k="plate" title="Couleur du fond (la plaque du tag)"><i style="background:${c.plate}"></i>Fond</button><button class="dot" data-k="text" title="Couleur de l'écriture"><i style="background:${c.text}"></i>Écriture</button></span></div>
+      <span class="cols"><button class="wd ${c.wood ? 'on' : ''}" data-k="wood" title="Wooden Tag : tags en bois, gravés sans relief (export SVG)">Wood</button>${c.wood ? '' : `<button class="dot" data-k="plate" title="Couleur du fond (la plaque du tag)"><i style="background:${c.plate}"></i>Fond</button><button class="dot" data-k="text" title="Couleur de l'écriture"><i style="background:${c.text}"></i>Écriture</button>`}</span></div>
       <div class="chips">${tags.map(t => `<button class="chip ${countOf(t.id) ? 'on' : ''}" data-id="${t.id}">${disp(t.label)}</button>`).join('')}</div>`;
-    el.querySelector('.hd').onclick = e => { if (e.target.closest('.dot')) return; el.classList.toggle('open'); state.open = el.classList.contains('open') ? [...new Set([...state.open, f])] : state.open.filter(x => x !== f); save(); };
+    el.querySelector('.hd').onclick = e => { if (e.target.closest('.dot, .wd')) return; el.classList.toggle('open'); state.open = el.classList.contains('open') ? [...new Set([...state.open, f])] : state.open.filter(x => x !== f); save(); };
+    el.querySelector('.wd').onclick = e => { e.stopPropagation(); state.fam[f].wood = !state.fam[f].wood; save(); layoutTags(); renderCatalog(); renderSelection(); renderExport(); };
     el.querySelectorAll('.dot').forEach(d => d.onclick = e => { e.stopPropagation(); openPicker(d, f, d.dataset.k); });
     el.querySelectorAll('.chip').forEach(ch => ch.onclick = () => toggleTag(ch.dataset.id));
     root.appendChild(el);
@@ -294,7 +296,7 @@ function renderSelection() {
     if (T.length > 1) html += `<div class="sgrp ${curTarget() === t ? 'tgt' : ''}">${t === 'cap' ? 'Casquette' : 'Plaque noire'}<small>${slotsOf(t).filter(Boolean).length} / ${maxOf(t)}</small></div>`;
     if (!ids.length) { html += '<div class="empty">' + (t === 'cap' && T.length === 1 ? 'Aucun tag. Ouvrez une famille et cliquez sur les filtres.' : 'Aucun tag.') + '</div>'; continue; }
     html += ids.map(id => { const tg = TAG_BY_ID[id], c = state.fam[tg.family];
-      return `<div class="sel"><span class="prev" style="background:${c.plate};color:${c.text}">Aa</span><span>${disp(tg.id)}</span>
+      return `<div class="sel"><span class="prev" style="background:${c.wood ? '#c99a62' : c.plate};color:${c.wood ? '#3a2112' : c.text}">Aa</span><span>${disp(tg.id)}</span>
       <span class="qty"><button data-d="-1" data-t="${t}" data-id="${tg.id}">−</button>${countOf(id, t)}<button data-d="1" data-t="${t}" data-id="${tg.id}">+</button></span><button class="x" data-d="-99" data-t="${t}" data-id="${tg.id}" title="Retirer">×</button></div>`; }).join('');
   }
   r.innerHTML = html;
@@ -304,21 +306,20 @@ function renderSelection() {
 function currentPlan() {
   const list = [...instances(), ...plateInstances()].map(x => x.tag);
   const usage = new Map(); const add = (h, n = 1) => usage.set(h.toLowerCase(), (usage.get(h.toLowerCase()) || 0) + n);
-  for (const t of list) { add(state.fam[t.family].plate); add(state.fam[t.family].text); }
+  for (const t of list) if (!isWood(t)) { add(state.fam[t.family].plate); add(state.fam[t.family].text); }
   if (state.plate.on) add(PLATE_HEX, 1000); // la plaque garde toujours son extrudeur noir
-  return { list, ...assignExtruders(usage) };
+  return { list, list3d: list.filter(t => !isWood(t)), listWood: list.filter(isWood), ...assignExtruders(usage) };
 }
 function renderExport() {
   const plan = currentPlan();
   $('#filaments').innerHTML = plan.filaments.map((h, i) => `<div><i style="background:${h}"></i>Extrudeur ${i + 1} : ${colorName(h)}</div>`).join('') || '<div class="empty">Choisissez des tags pour préparer l\'export.</div>';
   const hint = $('#exportHint');
-  if (state.wood) { hint.className = 'hint'; hint.textContent = 'Wooden Tag : tags en bois gravés à plat (sans relief). Le SVG contient le contour à découper (rouge, 0,1 mm) et l\'écriture à graver (noir).'; }
-  else if (plan.merged.length) { hint.className = 'hint warn'; hint.textContent = `L'imprimante a 4 extrudeurs : ${plan.merged.length} couleur(s) peu utilisée(s) seront remplacées par la plus proche (${plan.merged.map(m => colorName(m.from) + ' → ' + colorName(m.to)).join(', ')}).`; }
-  else { hint.className = 'hint'; hint.textContent = state.lock ? 'Le fichier .ctag est chiffré : seul le détenteur de la clé privée peut le rouvrir (page /dechiffrer.html) et obtenir le 3MF pour Snapmaker Orca.' : 'Le 3MF s\'ouvre dans Snapmaker Orca / OrcaSlicer : tags à plat sur le plateau 270 × 270 mm, même disposition que sur la casquette.'; }
-  $('#export3mf').disabled = !(plan.list.length || state.plate.on);
-  $('#lockOn').checked = state.lock; $('#woodOn').checked = state.wood; $('#filaments').style.display = state.wood ? 'none' : '';
-  $('#export3mf').textContent = state.wood ? (state.lock ? 'Exporter le SVG (chiffré)' : 'Exporter le SVG de gravure') : (state.lock ? 'Exporter (fichier chiffré)' : 'Exporter le projet 3MF');
-  $('#export3mf').disabled = state.wood ? !(plan.list.length) : !(plan.list.length || state.plate.on);
+  const n3 = plan.list3d.length, nw = plan.listWood.length;
+  $('#filaments').style.display = n3 || state.plate.on ? '' : 'none';
+  if (plan.merged.length) { hint.className = 'hint warn'; hint.textContent = `L'imprimante a 4 extrudeurs : ${plan.merged.length} couleur(s) peu utilisée(s) seront remplacées par la plus proche (${plan.merged.map(m => colorName(m.from) + ' → ' + colorName(m.to)).join(', ')}).`; }
+  else { hint.className = 'hint'; hint.textContent = 'Les fichiers exportés sont chiffrés : seul le propriétaire peut les ouvrir. ' + (nw ? `Export : ${n3 || state.plate.on ? '1 fichier 3MF (' + n3 + ' tag' + (n3 > 1 ? 's' : '') + (state.plate.on ? ' + plaque' : '') + ' en couleur) + ' : ''}1 fichier SVG (${nw} tag${nw > 1 ? 's' : ''} en bois gravé).` : 'Le 3MF s\'ouvre dans Snapmaker Orca / OrcaSlicer : tags à plat sur le plateau 270 × 270 mm.'); }
+  $('#export3mf').textContent = 'Exporter (fichiers chiffrés)';
+  $('#export3mf').disabled = !(n3 || nw || state.plate.on);
 }
 
 function changed() { save(); layoutTags(); renderCatalog(); renderSelection(); renderExport(); }
@@ -339,7 +340,7 @@ function openPicker(anchor, fam, k) {
 addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('.dot')) pop.hidden = true; });
 $('#applyAll').onclick = () => {
   const f = lastEdited || FAMILIES.find(x => state.slots.some(id => id && TAG_BY_ID[id].family === x)) || FAMILIES[0];
-  const c = { ...state.fam[f] }; for (const x of FAMILIES) state.fam[x] = { ...c }; save(); refreshColors(); renderCatalog(); renderSelection(); renderExport(); toast(`Couleurs de « ${f} » appliquées à toutes les familles`);
+  const c = state.fam[f]; for (const x of FAMILIES) state.fam[x] = { ...state.fam[x], plate: c.plate, text: c.text, wood: c.wood }; save(); refreshColors(); renderCatalog(); renderSelection(); renderExport(); toast(`Couleurs de « ${f} » appliquées à toutes les familles`);
 };
 
 // ---------------- exports ----------------
@@ -348,46 +349,47 @@ function download(name, data, type) {
 }
 const stamp = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
 
-$('#woodOn').onchange = e => { state.wood = e.target.checked; save(); layoutTags(); renderExport(); };
-$('#lockOn').onchange = e => { state.lock = e.target.checked; save(); renderExport(); };
+// L'export est TOUJOURS chiffré (clé publique intégrée ; seul le propriétaire, avec sa clé et son code, peut l'ouvrir)
+async function deliver(name, bytes) { download(name, await lock(bytes), 'application/octet-stream'); await new Promise(r => setTimeout(r, 450)); }
 $('#export3mf').onclick = async () => {
-  const plan = currentPlan(); const capI = instances(), plI = plateInstances(); if (!plan.list.length && !state.plate.on) return;
-  if (state.wood) { // Wooden Tag : fichier SVG (contour rouge + gravure noire), tous les tags rangés ensemble
-    const all = [...capI.map(x => x.tag), ...plI.map(x => x.tag)]; if (!all.length) return toast('Aucun tag sélectionné');
-    const nc = Math.min(10, all.length);
-    const svg = buildSvg(all.map((tag, k) => { const r = Math.floor(k / nc), c = k % nc, inRow = Math.min(nc, all.length - r * nc), { plate, text } = tagTris(tag.id); return { name: tag.id, plate, text, x: (c - (inRow - 1) / 2) * 26, y: -r * 16 }; }), SCALE, 'Wooden Tag');
-    if (state.lock) { try { download(`wooden_tags_${stamp()}.svg.ctag`, await lock(new TextEncoder().encode(svg)), 'application/octet-stream'); toast(`SVG chiffré : ${all.length} tag(s) gravés`); } catch (e) { toast('Chiffrement impossible : ' + e.message); } return; }
-    download(`wooden_tags_${stamp()}.svg`, svg, 'image/svg+xml'); toast(`SVG exporté : ${all.length} tag(s) gravés`); return;
-  }
+  const plan = currentPlan(); const capAll = instances(), plAll = plateInstances();
+  const capI = capAll.filter(x => !isWood(x.tag)), plI = plAll.filter(x => !isWood(x.tag));
+  const woodTags = [...capAll, ...plAll].filter(x => isWood(x.tag)).map(x => x.tag);
+  if (!capI.length && !plI.length && !woodTags.length && !state.plate.on) return;
   const BED = 270, PX = 26, PY = 16, ext = f => ({ plateExt: plan.map.get(f.plate.toLowerCase()), textExt: plan.map.get(f.text.toLowerCase()) });
   const tagItem = (tag, x, y) => { const f = state.fam[tag.family]; const { plate, text } = tagTris(tag.id); return { name: tag.id, plate, text, x, y, ...ext(f) }; };
-  let items = [], warn = '';
-  if (!state.plate.on) {
-    // mêmes positions relatives que sur la casquette (grille de cases), à plat au centre du plateau, compactées sur les lignes/colonnes utilisées
-    const rowsUsed = [...new Set(capI.map(x => Math.floor(x.slot / PATCH.cols)))].sort((a, b) => a - b);
-    const colsUsed = [...new Set(capI.map(x => x.slot % PATCH.cols))].sort((a, b) => a - b);
-    items = capI.map(({ tag, slot }) => tagItem(tag, BED / 2 + (colsUsed.indexOf(slot % PATCH.cols) - (colsUsed.length - 1) / 2) * PX, BED / 2 + ((rowsUsed.length - 1) / 2 - rowsUsed.indexOf(Math.floor(slot / PATCH.cols))) * PY));
-  } else {
-    // plaque en haut, puis TOUS les tags (casquette puis plaque) rangés ensemble en un seul bloc dessous
-    const { cols, rows } = state.plate, { w, h } = plateSize(cols, rows);
-    const all = [...capI.map(x => x.tag), ...plI.map(x => x.tag)], nc = Math.max(1, Math.min(10, all.length)), nr = Math.ceil(all.length / nc);
-    const GAP = all.length ? 8 : 0, totalH = h + GAP + nr * PY, top = (BED - totalH) / 2;
-    if (totalH > BED - 4 || w > BED) warn = ' — attention : ça dépasse du plateau 270 × 270 mm';
-    items.push({ name: `Plaque ${cols}x${rows}`, single: true, mesh: plateTris(cols, rows), scale: 1, ext: plan.map.get(PLATE_HEX), x: BED / 2, y: BED - top - h / 2 });
-    all.forEach((tag, k) => { const r = Math.floor(k / nc), c = k % nc, inRow = Math.min(nc, all.length - r * nc);
-      items.push(tagItem(tag, BED / 2 + (c - (inRow - 1) / 2) * PX, BED - top - h - GAP - PY / 2 - r * PY)); });
-  }
-  const bytes = build3mf(items, SCALE, plan.filaments.map(hex => ({ hex })), 'Tags casquette');
-  const n = plan.list.length;
-  if (state.lock) { try { download(`casquette_tags_${stamp()}.3mf.ctag`, await lock(bytes), 'application/octet-stream'); toast(`Export chiffré : ${n} tag(s)${state.plate.on ? ' + plaque' : ''}${warn}`); } catch (e) { toast('Chiffrement impossible : ' + e.message); } return; }
-  download(`casquette_tags_${stamp()}.3mf`, bytes, 'model/3mf');
-  toast(`3MF exporté : ${n} tag(s)${state.plate.on ? ' + plaque' : ''}, ${plan.filaments.length} extrudeur(s)${warn}`);
+  const done = []; let warn = '';
+  try {
+    if (capI.length || plI.length || state.plate.on) { // 3MF : tags en relief + couleurs (+ plaque)
+      let items = [];
+      if (!state.plate.on) {
+        const rowsUsed = [...new Set(capI.map(x => Math.floor(x.slot / PATCH.cols)))].sort((a, b) => a - b);
+        const colsUsed = [...new Set(capI.map(x => x.slot % PATCH.cols))].sort((a, b) => a - b);
+        items = capI.map(({ tag, slot }) => tagItem(tag, BED / 2 + (colsUsed.indexOf(slot % PATCH.cols) - (colsUsed.length - 1) / 2) * PX, BED / 2 + ((rowsUsed.length - 1) / 2 - rowsUsed.indexOf(Math.floor(slot / PATCH.cols))) * PY));
+      } else {
+        const { cols, rows } = state.plate, { w, h } = plateSize(cols, rows);
+        const all = [...capI.map(x => x.tag), ...plI.map(x => x.tag)], nc = Math.max(1, Math.min(10, all.length)), nr = Math.ceil(all.length / nc);
+        const GAP = all.length ? 8 : 0, totalH = h + GAP + nr * PY, top = (BED - totalH) / 2;
+        if (totalH > BED - 4 || w > BED) warn = ' — attention : ça dépasse du plateau 270 × 270 mm';
+        items.push({ name: `Plaque ${cols}x${rows}`, single: true, mesh: plateTris(cols, rows), scale: 1, ext: plan.map.get(PLATE_HEX), x: BED / 2, y: BED - top - h / 2 });
+        all.forEach((tag, k) => { const r = Math.floor(k / nc), c = k % nc, inRow = Math.min(nc, all.length - r * nc);
+          items.push(tagItem(tag, BED / 2 + (c - (inRow - 1) / 2) * PX, BED - top - h - GAP - PY / 2 - r * PY)); });
+      }
+      await deliver(`casquette_tags_${stamp()}.3mf.ctag`, build3mf(items, SCALE, plan.filaments.map(hex => ({ hex })), 'Tags casquette')); done.push(`3MF (${plan.list3d.length} tag${plan.list3d.length > 1 ? 's' : ''}${state.plate.on ? ' + plaque' : ''})`);
+    }
+    if (woodTags.length) { // SVG : tags en bois gravés
+      const nc = Math.min(10, woodTags.length);
+      const svg = buildSvg(woodTags.map((tag, k) => { const r = Math.floor(k / nc), c = k % nc, inRow = Math.min(nc, woodTags.length - r * nc), { plate, text } = tagTris(tag.id); return { name: tag.id, plate, text, x: (c - (inRow - 1) / 2) * 26, y: -r * 16 }; }), SCALE, 'Wooden Tag');
+      await deliver(`wooden_tags_${stamp()}.svg.ctag`, new TextEncoder().encode(svg)); done.push(`SVG (${woodTags.length} tag${woodTags.length > 1 ? 's' : ''} bois)`);
+    }
+    toast('Exporté (chiffré) : ' + done.join(' + ') + warn);
+  } catch (e) { toast('Export impossible : ' + e.message); }
 };
 
 function recapRows() {
   const plan = currentPlan(); const ids = [...new Set([...state.slots, ...(state.plate.on ? state.plate.slots : [])].filter(Boolean))];
   return { plan, rows: ids.map(id => { const t = TAG_BY_ID[id], f = state.fam[t.family];
-    return { famille: t.family, tag: disp(t.id), qte: countOf(id, 'cap') + (state.plate.on ? countOf(id, 'plate') : 0), plaque: colorName(f.plate), ecriture: colorName(f.text), ext_plaque: plan.map.get(f.plate.toLowerCase()), ext_ecriture: plan.map.get(f.text.toLowerCase()) }; }) };
+    return { famille: t.family, tag: disp(t.id), qte: countOf(id, 'cap') + (state.plate.on ? countOf(id, 'plate') : 0), plaque: f.wood ? 'Bois (Wooden Tag)' : colorName(f.plate), ecriture: f.wood ? 'Gravé' : colorName(f.text), ext_plaque: f.wood ? '' : plan.map.get(f.plate.toLowerCase()), ext_ecriture: f.wood ? '' : plan.map.get(f.text.toLowerCase()) }; }) };
 }
 $('#exportCsv').onclick = () => {
   const { rows } = recapRows(); if (!rows.length) return toast('Aucun tag sélectionné');
