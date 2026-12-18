@@ -6,6 +6,7 @@ import { PRESETS, colorName, assignExtruders } from './colors.js';
 import { build3mf } from './export3mf.js';
 import { PITCH_U, PITCH_V, MAX_N, PLATE_T, plateSize, plateGeometry, plateRing, plateTris } from './plate.js';
 import { lock } from './lock.js';
+import { buildSvg } from './svg.js';
 
 const MAX_TAGS = PATCH.cols * PATCH.rows;
 const PLATE_HEX = '#16171a'; // la plaque supplémentaire est toujours noire
@@ -16,7 +17,7 @@ const disp = t => String(t).replace(/(\d)-(?=\d)/g, '$1/'); // affichage : « 1/
 
 // ---------------- état ----------------
 const defFam = () => Object.fromEntries(FAMILIES.map(f => [f, { plate: '#16171a', text: '#f2f2f0' }]));
-let state = { cap: 'kaki', fam: defFam(), slots: Array(MAX_TAGS).fill(null), open: [], target: 'cap', lock: true, plate: { on: false, cols: 4, rows: 4, slots: Array(16).fill(null) } };
+let state = { cap: 'kaki', fam: defFam(), slots: Array(MAX_TAGS).fill(null), open: [], target: 'cap', lock: true, wood: false, plate: { on: false, cols: 4, rows: 4, slots: Array(16).fill(null) } };
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
   if (s) {
@@ -70,6 +71,18 @@ const famMat = f => famMats[f] ||= {
   plate: new THREE.MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.35 }),
   text: new THREE.MeshPhysicalMaterial({ roughness: 0.38, clearcoat: 0.35, clearcoatRoughness: 0.35 }),
 };
+// Wooden Tag : bloc de bois (3 mm), écriture gravée à plat (sans relief), brunie
+const woodTex = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = '#c99a62'; g.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 90; i++) { const y = Math.random() * 256, a = 0.05 + Math.random() * 0.13; g.strokeStyle = `rgba(${90 + Math.random() * 40 | 0},${50 + Math.random() * 25 | 0},20,${a})`; g.lineWidth = 0.6 + Math.random() * 2.2;
+    g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= 512; x += 32) g.lineTo(x, y + Math.sin(x / 70 + i) * (2 + Math.random() * 2)); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; })();
+const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.72 });
+const burnMat = new THREE.MeshStandardMaterial({ color: '#3a2112', roughness: 0.95 });
+const woodGeos = new Map();
+function woodGeo(id) { let g = woodGeos.get(id); if (!g) { g = tagGeometries(id).plate.clone(); const p = g.attributes.position, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) / 22 + 0.5; uv[i * 2 + 1] = p.getY(i) / 12 + 0.5; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); woodGeos.set(id, g); } return g; }
+
 function refreshColors() {
   for (const f of FAMILIES) { const m = famMat(f); m.plate.color.set(state.fam[f].plate); m.text.color.set(state.fam[f].text); }
   if (!CAP_COLORS.some(c => c.id === state.cap)) state.cap = CAP_COLORS[0].id;
@@ -128,7 +141,10 @@ function layoutTags() {
     const list = t === 'plate' ? plateInstances() : instances();
     for (const { tag, slot } of list) {
       const g = new THREE.Group(); const geo = tagGeometries(tag.id), m = famMat(tag.family);
-      const a = new THREE.Mesh(geo.plate, m.plate), b = new THREE.Mesh(geo.text, m.text); a.castShadow = b.castShadow = true; g.add(a, b);
+      let a, b;
+      if (state.wood) { a = new THREE.Mesh(woodGeo(tag.id), woodMat); a.scale.z = 1.5; b = new THREE.Mesh(geo.text, burnMat); b.scale.z = 0.02; b.position.z = 2.96; }
+      else { a = new THREE.Mesh(geo.plate, m.plate); b = new THREE.Mesh(geo.text, m.text); }
+      a.castShadow = true; b.castShadow = !state.wood; g.add(a, b);
       g.userData.slot = slot; g.userData.t = t; orient(g, framesOf(t)[slot]); tagGroup.add(g);
     }
   }
@@ -296,10 +312,13 @@ function renderExport() {
   const plan = currentPlan();
   $('#filaments').innerHTML = plan.filaments.map((h, i) => `<div><i style="background:${h}"></i>Extrudeur ${i + 1} : ${colorName(h)}</div>`).join('') || '<div class="empty">Choisissez des tags pour préparer l\'export.</div>';
   const hint = $('#exportHint');
-  if (plan.merged.length) { hint.className = 'hint warn'; hint.textContent = `L'imprimante a 4 extrudeurs : ${plan.merged.length} couleur(s) peu utilisée(s) seront remplacées par la plus proche (${plan.merged.map(m => colorName(m.from) + ' → ' + colorName(m.to)).join(', ')}).`; }
+  if (state.wood) { hint.className = 'hint'; hint.textContent = 'Wooden Tag : tags en bois gravés à plat (sans relief). Le SVG contient le contour à découper (rouge, 0,1 mm) et l\'écriture à graver (noir).'; }
+  else if (plan.merged.length) { hint.className = 'hint warn'; hint.textContent = `L'imprimante a 4 extrudeurs : ${plan.merged.length} couleur(s) peu utilisée(s) seront remplacées par la plus proche (${plan.merged.map(m => colorName(m.from) + ' → ' + colorName(m.to)).join(', ')}).`; }
   else { hint.className = 'hint'; hint.textContent = state.lock ? 'Le fichier .ctag est chiffré : seul le détenteur de la clé privée peut le rouvrir (page /dechiffrer.html) et obtenir le 3MF pour Snapmaker Orca.' : 'Le 3MF s\'ouvre dans Snapmaker Orca / OrcaSlicer : tags à plat sur le plateau 270 × 270 mm, même disposition que sur la casquette.'; }
   $('#export3mf').disabled = !(plan.list.length || state.plate.on);
-  $('#lockOn').checked = state.lock; $('#export3mf').textContent = state.lock ? 'Exporter (fichier chiffré)' : 'Exporter le projet 3MF';
+  $('#lockOn').checked = state.lock; $('#woodOn').checked = state.wood; $('#filaments').style.display = state.wood ? 'none' : '';
+  $('#export3mf').textContent = state.wood ? (state.lock ? 'Exporter le SVG (chiffré)' : 'Exporter le SVG de gravure') : (state.lock ? 'Exporter (fichier chiffré)' : 'Exporter le projet 3MF');
+  $('#export3mf').disabled = state.wood ? !(plan.list.length) : !(plan.list.length || state.plate.on);
 }
 
 function changed() { save(); layoutTags(); renderCatalog(); renderSelection(); renderExport(); }
@@ -329,9 +348,17 @@ function download(name, data, type) {
 }
 const stamp = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
 
+$('#woodOn').onchange = e => { state.wood = e.target.checked; save(); layoutTags(); renderExport(); };
 $('#lockOn').onchange = e => { state.lock = e.target.checked; save(); renderExport(); };
 $('#export3mf').onclick = async () => {
   const plan = currentPlan(); const capI = instances(), plI = plateInstances(); if (!plan.list.length && !state.plate.on) return;
+  if (state.wood) { // Wooden Tag : fichier SVG (contour rouge + gravure noire), tous les tags rangés ensemble
+    const all = [...capI.map(x => x.tag), ...plI.map(x => x.tag)]; if (!all.length) return toast('Aucun tag sélectionné');
+    const nc = Math.min(10, all.length);
+    const svg = buildSvg(all.map((tag, k) => { const r = Math.floor(k / nc), c = k % nc, inRow = Math.min(nc, all.length - r * nc), { plate, text } = tagTris(tag.id); return { name: tag.id, plate, text, x: (c - (inRow - 1) / 2) * 26, y: -r * 16 }; }), SCALE, 'Wooden Tag');
+    if (state.lock) { try { download(`wooden_tags_${stamp()}.svg.ctag`, await lock(new TextEncoder().encode(svg)), 'application/octet-stream'); toast(`SVG chiffré : ${all.length} tag(s) gravés`); } catch (e) { toast('Chiffrement impossible : ' + e.message); } return; }
+    download(`wooden_tags_${stamp()}.svg`, svg, 'image/svg+xml'); toast(`SVG exporté : ${all.length} tag(s) gravés`); return;
+  }
   const BED = 270, PX = 26, PY = 16, ext = f => ({ plateExt: plan.map.get(f.plate.toLowerCase()), textExt: plan.map.get(f.text.toLowerCase()) });
   const tagItem = (tag, x, y) => { const f = state.fam[tag.family]; const { plate, text } = tagTris(tag.id); return { name: tag.id, plate, text, x, y, ...ext(f) }; };
   let items = [], warn = '';
@@ -352,7 +379,7 @@ $('#export3mf').onclick = async () => {
   }
   const bytes = build3mf(items, SCALE, plan.filaments.map(hex => ({ hex })), 'Tags casquette');
   const n = plan.list.length;
-  if (state.lock) { try { download(`casquette_tags_${stamp()}.ctag`, await lock(bytes), 'application/octet-stream'); toast(`Export chiffré : ${n} tag(s)${state.plate.on ? ' + plaque' : ''}${warn}`); } catch (e) { toast('Chiffrement impossible : ' + e.message); } return; }
+  if (state.lock) { try { download(`casquette_tags_${stamp()}.3mf.ctag`, await lock(bytes), 'application/octet-stream'); toast(`Export chiffré : ${n} tag(s)${state.plate.on ? ' + plaque' : ''}${warn}`); } catch (e) { toast('Chiffrement impossible : ' + e.message); } return; }
   download(`casquette_tags_${stamp()}.3mf`, bytes, 'model/3mf');
   toast(`3MF exporté : ${n} tag(s)${state.plate.on ? ' + plaque' : ''}, ${plan.filaments.length} extrudeur(s)${warn}`);
 };

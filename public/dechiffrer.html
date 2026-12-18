@@ -27,7 +27,7 @@ $('#go').onclick=async()=>{
     const raw=await s.decrypt({name:'RSA-OAEP'},priv,wrapped);
     const aes=await s.importKey('raw',raw,'AES-GCM',false,['decrypt']);
     const out=await s.decrypt({name:'AES-GCM',iv},aes,body);
-    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([out],{type:'model/3mf'})); a.download=ef.name.replace(/\.ctag$/i,'')+'.3mf'; a.click();
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([out],{type:'model/3mf'})); { let nm=ef.name.replace(/\.ctag$/i,''); a.download=/\.\w{2,4}$/.test(nm)?nm:nm+'.3mf'; } a.click();
     say('Déchiffré : le .3mf est téléchargé.','ok');
   }catch(e){ say('Échec : mauvaise clé ou fichier abîmé.','err'); }
 };
