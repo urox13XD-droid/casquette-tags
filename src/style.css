@@ -19,7 +19,7 @@ button.primary:disabled{opacity:.35;cursor:default}
 button.ghost{background:transparent;border:1px solid var(--line2);border-radius:2px;padding:8px 10px;font:600 12px "Barlow Condensed",sans-serif;letter-spacing:.12em;text-transform:uppercase}
 button.ghost:hover{border-color:var(--txt)}
 .row2{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px}
-.caps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.caps{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
 .cap{border:1px solid var(--line2);background:#131316;border-radius:2px;padding:9px 2px 8px;display:flex;flex-direction:column;align-items:center;gap:7px;font:600 11px "Barlow Condensed",sans-serif;letter-spacing:.1em;text-transform:uppercase;text-align:center;position:relative}
 .cap i{width:34px;height:34px;border-radius:50%;border:2px solid #0009;box-shadow:0 0 0 1px #fff2;display:block}
 .cap.on{border-color:var(--txt);background:#1b1b1f}
@@ -124,3 +124,8 @@ button.wide{width:100%}
 #fs{position:fixed;right:14px;bottom:14px;z-index:30;width:40px;height:40px;display:grid;place-items:center;background:none;border:0;padding:0;color:#fff;cursor:pointer;filter:drop-shadow(0 1px 3px #000c) drop-shadow(0 0 1px #000)}
 #fs svg{width:26px;height:26px;stroke-width:2.4}
 #fs:hover{transform:scale(1.12)}
+
+.clapbtn svg{display:block}
+.sizes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sizes button.on{background:var(--paper);border-color:var(--paper);color:#0b0b0c}
+#search[hidden],#views2 button[hidden]{display:none}

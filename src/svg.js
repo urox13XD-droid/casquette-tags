@@ -31,8 +31,8 @@ const pathD = (ls, scale) => ls.map(l => 'M' + l.map(p => (p[0] / scale).toFixed
 /** @param items [{ plate:Int16Array, text:Int16Array, x, y }] x,y en mm (y vers le haut) */
 export function buildSvg(items, scale, title = 'Wooden Tag') {
   if (!items.length) return '';
-  const pad = 14, xs = items.map(i => i.x), ys = items.map(i => -i.y);
-  const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
+  const pad = 14;
+  const x0 = Math.min(...items.map(i => i.x - (i.w ? i.w / 2 + 3 : pad))), x1 = Math.max(...items.map(i => i.x + (i.w ? i.w / 2 + 3 : pad))), y0 = Math.min(...items.map(i => -i.y - (i.h ? i.h / 2 + 3 : pad))), y1 = Math.max(...items.map(i => -i.y + (i.h ? i.h / 2 + 3 : pad)));
   const cache = new Map();
   const shape = it => { const k = it.name; if (!cache.has(k)) cache.set(k, { cut: pathD(loops(it.plate, 'min'), scale), eng: pathD(loops(it.text, 'max'), scale) }); return cache.get(k); };
   const body = items.map(it => { const s = shape(it);
