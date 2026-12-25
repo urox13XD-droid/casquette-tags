@@ -32,13 +32,14 @@ function rounded(w, h, rt, rb) { // rectangle centré, rayons haut / bas
   s.moveTo(-x + rb, -y); s.lineTo(x - rb, -y); s.absarc(x - rb, -y + rb, rb, -Math.PI / 2, 0); s.lineTo(x, y - rt); s.absarc(x - rt, y - rt, rt, 0, Math.PI / 2);
   s.lineTo(-x + rt, y); s.absarc(-x + rt, y - rt, rt, Math.PI / 2, Math.PI); s.lineTo(-x, -y + rb); s.absarc(-x + rb, -y + rb, rb, Math.PI, Math.PI * 1.5); return s;
 }
+const ringMat = new THREE.MeshBasicMaterial({ color: '#ff3b2f', side: THREE.DoubleSide, toneMapped: false });
 export function buildClap() {
   // blanc « vrai » : surtout auto-éclairé, pour que le décor ne teinte pas le clap
   const paint = (color, map) => new THREE.MeshStandardMaterial({ color: '#2a2a2a', map, emissive: color, emissiveMap: map, emissiveIntensity: 0.82, roughness: 0.6, envMapIntensity: 0.12, toneMapped: false });
   const root = new THREE.Group(), white = paint('#eeeeea', null);
   const black = new THREE.MeshStandardMaterial({ color: '#101012', roughness: 0.4, envMapIntensity: 0.3 }), steel = new THREE.MeshStandardMaterial({ color: '#c8c8cc', roughness: 0.25, metalness: 1 });
   const front = paint('#ffffff', boardTex()), stripes = paint('#ffffff', stickTex());
-  let back = null;
+  let back = null, ring = null;
   function setSize(size) {
     root.children.forEach(m => m.geometry.dispose()); root.clear();
     const { W, H, k, cy } = clapDims(size), hb = PB * k, hs = PS * k;
@@ -54,6 +55,9 @@ export function buildClap() {
     for (const [x, y] of [[19, PB + 20], [19, PB + 60], [86, PB + 20]]) add(new THREE.CylinderGeometry(5.5 * k, 5.5 * k, 2, 20).rotateX(Math.PI / 2), steel, px(x), py(y), CLAP_T / 2 + 3.4);
     // surface invisible du dos, pour poser / glisser les tags
     back = add(new THREE.PlaneGeometry(W, H).rotateY(Math.PI), new THREE.MeshBasicMaterial({ visible: false }), 0, cy, -CLAP_T / 2 - 0.05); back.castShadow = false;
+    // cadre rouge autour du clap sélectionné (quand les deux sont là)
+    const sh = rounded(W + 9, H + 9, 16 * k + 4.5, 6 * k + 4.5); sh.holes.push(rounded(W + 3, H + 3, 16 * k + 1.5, 6 * k + 1.5));
+    ring = add(new THREE.ShapeGeometry(sh, 10), ringMat, 0, cy, 0); ring.castShadow = ring.receiveShadow = false; ring.visible = false;
   }
-  return { root, setSize, get back() { return back; } };
+  return { root, setSize, get back() { return back; }, get ring() { return ring; } };
 }

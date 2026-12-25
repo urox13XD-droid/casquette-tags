@@ -129,3 +129,8 @@ button.wide{width:100%}
 .sizes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .sizes button.on{background:var(--paper);border-color:var(--paper);color:#0b0b0c}
 #search[hidden],#views2 button[hidden]{display:none}
+
+.ptile i.ci{height:28px;border-radius:2px;background:linear-gradient(#ecebe6 0 72%,transparent 72%),repeating-linear-gradient(45deg,#ecebe6 0 4px,#0b0b0d 4px 8px)}
+.mrow{margin-bottom:5px}
+.mrow .hd{justify-content:space-between;padding:7px 8px}
+.mrow .chip{min-width:92px;text-align:left}
