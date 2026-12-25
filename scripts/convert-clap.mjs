@@ -149,6 +149,17 @@ function make(size, name, text, w) {
   const P = Math.round(ref.P * SCALE), H = Math.round(ref.H * SCALE);
   push(size, name, prism([rounded(w, h, h * 0.18)], 0, P), prism(q, P, H), w, h, ref.H);
 }
+// SOIR et MUET : même plaque et même hauteur de lettres que JOUR / NUIT (le texte d'origine est agrandi)
+for (const size of ['grand', 'petit']) for (const name of ['SOIR', 'MUET']) {
+  const jour = info[size + 'JOUR'], me = info[size + name], k = jour.cap / me.cap;
+  const i = tags.findIndex(t => t.id === `${size}/${name}`), old = tags[i];
+  const src = new Int16Array(chunks[i].buffer, chunks[i].byteOffset + old.plate * 18, old.text * 9);
+  const text = []; for (let v = 0; v < src.length; v += 9) text.push(Array.from(src.subarray(v, v + 9), (c, n) => (n % 3 === 2 ? c : Math.round(c * k))));
+  const plate = prism([rounded(jour.w, jour.h, jour.h * 0.18)], 0, Math.round(jour.P * SCALE));
+  const arr = new Int16Array((plate.length + text.length) * 9); let q = 0; for (const t of [...plate, ...text]) for (const c of t) arr[q++] = c;
+  chunks[i] = Buffer.from(arr.buffer); tags[i] = { ...old, plate: plate.length, text: text.length, w: +jour.w.toFixed(2) };
+}
+{ let o = 0; tags.forEach((t, i) => { t.offset = o; o += chunks[i].byteLength; }); offset = o; }
 for (const size of ['grand', 'petit']) { make(size, '2 CAM', '2 CAM', info[size + 'EXT'].w); make(size, 'RALENTI', 'RALENTI', info[size + 'JOUR'].w); }
 fs.writeFileSync('public/clap.bin', Buffer.concat(chunks));
 fs.writeFileSync('src/clapcatalog.json', JSON.stringify({ scale: SCALE, tags }));
