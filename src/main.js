@@ -20,7 +20,7 @@ const disp = t => String(t).replace(/(\d)-(?=\d)/g, '$1/'); // affichage : « 1/
 const defFam = () => Object.fromEntries([...FAMILIES, ...CLAP_NAMES.map(n => 'm:' + n)].map(f => [f, { plate: '#16171a', text: '#f2f2f0', wood: false }]));
 const colorKey = tag => (tag.clap ? 'm:' + tag.name : tag.family); // couleurs : par famille de filtre, ou par tag machiniste
 const isWood = tag => !!state.fam[colorKey(tag)].wood;
-const CLAP_SIZES_ = ['grand', 'petit'], CLAP_COLS = 4, CLAP_ROWS = 7, CLAP_SLOTS = CLAP_COLS * CLAP_ROWS;
+const CLAP_SIZES_ = ['grand', 'petit'], CLAP_COLS = 4, CLAP_ROWS = 6, CLAP_SLOTS = CLAP_COLS * CLAP_ROWS;
 const CLAP_PITCH = { grand: [56, 28], petit: [39, 18] }; // taille d'une case (mm) : le plus grand tag tient dedans, rien ne se chevauche
 const sizeName = z => (z === 'grand' ? 'Grand clap' : 'Petit clap');
 let state = { cap: 'kaki', fam: defFam(), slots: Array(MAX_TAGS).fill(null), open: [], target: 'cap', mode: 'cap', clap: { on: { grand: true, petit: false }, active: 'grand', slots: { grand: Array(CLAP_SLOTS).fill(null), petit: Array(CLAP_SLOTS).fill(null) } }, plate: { on: false, cols: 4, rows: 4, slots: Array(16).fill(null) } };
@@ -262,7 +262,7 @@ function setTarget(t) {
 const patchC = () => surfaceAt(PATCH.off, 0, 0);
 const clapView = (ax, ay, az) => {
   const shown = shownClaps(), W = shown.reduce((a, z) => a + clapDims(z).W, 0) + CLAP_GAP * (shown.length - 1), H = Math.max(...shown.map(z => clapDims(z).H)) + clapLift(), cy = H / 2;
-  const d = Math.max(H, W / camera.aspect) * 0.5 / Math.tan(20 * Math.PI / 180) * 1.08 + 20, p = new THREE.Vector3(ax, ay, az).normalize().multiplyScalar(d); return { pos: [p.x, cy + p.y, p.z], tgt: [0, cy, 0] }; };
+  const d = Math.max(H, W / camera.aspect) * 0.5 / Math.tan(20 * Math.PI / 180) * 1.32 + 30, p = new THREE.Vector3(ax, ay, az).normalize().multiplyScalar(d); return { pos: [p.x, cy + H * 0.06 + p.y, p.z], tgt: [0, cy + H * 0.06, 0] }; }; // un peu d'air en haut, sous les boutons de vue
 const CLAP_VIEWS = { front: () => clapView(0, 0.08, 1), three: () => clapView(0.6, 0.25, 0.75), side: () => clapView(1, 0.05, 0.12), top: () => clapView(0, 1, 0.35), tags: () => clapView(0, 0.08, -1) };
 const VIEWS = {
   front: () => ({ pos: [0, 100, 460], tgt: [0, 60, 0] }),
