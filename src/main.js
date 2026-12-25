@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildCap, CAP_COLORS, PATCH, surfaceAt } from './cap.js';
 import { FAMILIES, TAGS, TAG_BY_ID, TAG_SIZE, CLAP_NAMES, loadTagData, tagGeometries, tagTris, SCALE } from './tags.js';
-import { buildClap, clapDims, CLAP_T } from './clap.js';
+import { buildClap, clapDims, clapDrop, CLAP_T } from './clap.js';
 import { PRESETS, colorName, assignExtruders } from './colors.js';
 import { build3mf } from './export3mf.js';
 import { PITCH_U, PITCH_V, MAX_N, PLATE_T, plateSize, plateGeometry, plateRing, plateTris } from './plate.js';
@@ -20,7 +20,7 @@ const disp = t => String(t).replace(/(\d)-(?=\d)/g, '$1/'); // affichage : « 1/
 const defFam = () => Object.fromEntries([...FAMILIES, ...CLAP_NAMES.map(n => 'm:' + n)].map(f => [f, { plate: '#16171a', text: '#f2f2f0', wood: false }]));
 const colorKey = tag => (tag.clap ? 'm:' + tag.name : tag.family); // couleurs : par famille de filtre, ou par tag machiniste
 const isWood = tag => !!state.fam[colorKey(tag)].wood;
-const CLAP_SIZES_ = ['grand', 'petit'], CLAP_COLS = 4, CLAP_ROWS = 8, CLAP_SLOTS = CLAP_COLS * CLAP_ROWS;
+const CLAP_SIZES_ = ['grand', 'petit'], CLAP_COLS = 4, CLAP_ROWS = 7, CLAP_SLOTS = CLAP_COLS * CLAP_ROWS;
 const CLAP_PITCH = { grand: [56, 28], petit: [39, 18] }; // taille d'une case (mm) : le plus grand tag tient dedans, rien ne se chevauche
 const sizeName = z => (z === 'grand' ? 'Grand clap' : 'Petit clap');
 let state = { cap: 'kaki', fam: defFam(), slots: Array(MAX_TAGS).fill(null), open: [], target: 'cap', mode: 'cap', clap: { on: { grand: true, petit: false }, active: 'grand', slots: { grand: Array(CLAP_SLOTS).fill(null), petit: Array(CLAP_SLOTS).fill(null) } }, plate: { on: false, cols: 4, rows: 4, slots: Array(16).fill(null) } };
@@ -167,6 +167,7 @@ const clapInstances = z => state.clap.slots[z].map((name, slot) => name && { tag
 const clapFrames = { grand: [], petit: [] }, clapGuides = { grand: [], petit: [] };
 const clapIdle = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 const CLAP_GAP = 30;
+const clapLift = () => Math.max(...shownClaps().map(clapDrop)); // les claps sont surélevés pour que la claquette ouverte touche le sol
 function clapLayout() { // positions côte à côte, cases et cadre de sélection
   const shown = shownClaps(), total = shown.reduce((a, z) => a + clapDims(z).W, 0) + CLAP_GAP * (shown.length - 1);
   let x = -total / 2;
@@ -175,11 +176,11 @@ function clapLayout() { // positions côte à côte, cases et cadre de sélectio
     clapGuides[z].forEach(m => { guides.remove(m); m.geometry.dispose(); }); clapGuides[z] = []; clapFrames[z] = [];
     c.root.visible = isClap() && on; c.ring.visible = on && shown.length > 1 && state.clap.active === z;
     if (!on) continue;
-    const x0 = x + W / 2; x += W + CLAP_GAP; c.root.position.x = x0; c.root.updateMatrixWorld(true);
+    const x0 = x + W / 2; x += W + CLAP_GAP; c.root.position.set(x0, clapLift(), 0); c.root.updateMatrixWorld(true);
     const [pu, pv] = CLAP_PITCH[z];
     for (let i = 0; i < CLAP_SLOTS; i++) {
       const r = Math.floor(i / CLAP_COLS), k = i % CLAP_COLS, u = (k - (CLAP_COLS - 1) / 2) * pu, v = H / 2 - 6 - pv / 2 - r * pv;
-      const f = { pos: new THREE.Vector3(x0 - u, cy + v, -CLAP_T / 2), ex: new THREE.Vector3(-1, 0, 0), ey: new THREE.Vector3(0, 1, 0), ez: new THREE.Vector3(0, 0, -1) };
+      const f = { pos: new THREE.Vector3(x0 - u, clapLift() + cy + v, -CLAP_T / 2), ex: new THREE.Vector3(-1, 0, 0), ey: new THREE.Vector3(0, 1, 0), ez: new THREE.Vector3(0, 0, -1) };
       clapFrames[z].push(f); const g = guideFor(f, 0.3, pu - 1.5, pv - 1.5); g.material = clapIdle; clapGuides[z].push(g);
     }
   }
@@ -239,7 +240,9 @@ canvas.addEventListener('pointerup', e => {
   const wasDrag = !!drag; endDrag(e);
   if (wasDrag || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) { down = null; return; }
   down = null; setPtr(e);
-  if (isClap()) { const h = ray.intersectObjects(shownClaps().map(z => claps[z].root), true)[0]; if (h) setActiveClap(shownClaps().find(z => { let o = h.object; while (o && o !== claps[z].root) o = o.parent; return !!o; })); return; }
+  if (isClap()) { const h = ray.intersectObjects(shownClaps().map(z => claps[z].root), true)[0]; if (h) setActiveClap(shownClaps().find(z => { let o = h.object; while (o && o !== claps[z].root) o = o.parent; return !!o; }));
+    else if (shownClaps().length > 1) setActiveClap(null); // clic à côté : plus aucun clap sélectionné
+    return; }
   const objs = [cap.root, ...(plateMesh ? [plateGroup] : [])]; const h = ray.intersectObjects(objs, true)[0]; if (!h) return;
   let o = h.object, onPlate = false; while (o) { if (o === plateGroup) onPlate = true; o = o.parent; }
   setTarget(onPlate ? 'plate' : 'cap');
@@ -258,7 +261,7 @@ function setTarget(t) {
 // ---------------- caméra ----------------
 const patchC = () => surfaceAt(PATCH.off, 0, 0);
 const clapView = (ax, ay, az) => {
-  const shown = shownClaps(), W = shown.reduce((a, z) => a + clapDims(z).W, 0) + CLAP_GAP * (shown.length - 1), H = Math.max(...shown.map(z => clapDims(z).H)), cy = H / 2;
+  const shown = shownClaps(), W = shown.reduce((a, z) => a + clapDims(z).W, 0) + CLAP_GAP * (shown.length - 1), H = Math.max(...shown.map(z => clapDims(z).H)) + clapLift(), cy = H / 2;
   const d = Math.max(H, W / camera.aspect) * 0.5 / Math.tan(20 * Math.PI / 180) * 1.08 + 20, p = new THREE.Vector3(ax, ay, az).normalize().multiplyScalar(d); return { pos: [p.x, cy + p.y, p.z], tgt: [0, cy, 0] }; };
 const CLAP_VIEWS = { front: () => clapView(0, 0.08, 1), three: () => clapView(0.6, 0.25, 0.75), side: () => clapView(1, 0.05, 0.12), top: () => clapView(0, 1, 0.35), tags: () => clapView(0, 0.08, -1) };
 const VIEWS = {
@@ -332,11 +335,11 @@ function wireColors(el, f) {
 }
 function renderCatalog() {
   if (isClap()) {
-    const root = $('#catalog'), z = state.clap.active; root.innerHTML = shownClaps().length > 1 ? `<div class="empty">Ajout sur le <b>${sizeName(z).toLowerCase()}</b> (cliquez sur un clap pour changer).</div>` : '';
+    const root = $('#catalog'), z = state.clap.active; root.innerHTML = shownClaps().length > 1 ? `<div class="empty">${z ? `Ajout sur le <b>${sizeName(z).toLowerCase()}</b> (cliquez sur un clap pour changer).` : 'Cliquez sur un clap pour y ajouter des tags.'}</div>` : '';
     for (const n of CLAP_NAMES) {
-      const el = document.createElement('div'), on = countOf(n, z) > 0; el.className = 'fam mrow';
+      const el = document.createElement('div'), on = z ? countOf(n, z) > 0 : nameCount(n) > 0; el.className = 'fam mrow';
       el.innerHTML = `<div class="hd"><button class="chip ${on ? 'on' : ''}">${n}</button>${colorButtons(state.fam['m:' + n])}</div>`;
-      el.querySelector('.hd').onclick = e => { if (e.target.closest('.dot, .wd')) return; if (on) slotsOf(z).forEach((x, i, L) => { if (x === n) L[i] = null; }); else if (!clapAdd(n, z)) return; else goView('tags'); changed(); };
+      el.querySelector('.hd').onclick = e => { if (e.target.closest('.dot, .wd')) return; if (on && z) slotsOf(z).forEach((x, i, L) => { if (x === n) L[i] = null; }); else if (!clapAdd(n, z)) return; else goView('tags'); changed(); };
       root.appendChild(el); wireColors(el, 'm:' + n);
     }
     $('#catCount').textContent = `${CLAP_NAMES.length} tags`; return;
@@ -362,7 +365,7 @@ function renderCatalog() {
 }
 $('#search').oninput = e => { query = e.target.value; renderCatalog(); };
 
-function clapAdd(name, z) { const L = slotsOf(z), i = L.indexOf(null); if (i < 0) { toast('Plus de case libre sur ce clap'); return false; } L[i] = name; return true; }
+function clapAdd(name, z) { if (!z) { toast('Cliquez d’abord sur un clap'); return false; } const L = slotsOf(z), i = L.indexOf(null); if (i < 0) { toast('Plus de case libre sur ce clap'); return false; } L[i] = name; return true; }
 function addTag(id) { const t = curTarget(), L = slotsOf(t), i = L.indexOf(null);
   if (i < 0) { toast(t === 'plate' ? `Plaque pleine : ${L.length} tags (${state.plate.cols} × ${state.plate.rows}). Agrandissez-la avec + / −` : `Zone pleine : ${MAX_TAGS} tags maximum (${PATCH.w} × ${PATCH.h} mm)`); return false; } L[i] = id; return true; }
 function removeTag(id, t = curTarget()) { const L = slotsOf(t), i = L.lastIndexOf(id); if (i >= 0) L[i] = null; }
