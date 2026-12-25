@@ -193,8 +193,8 @@ function applyMode() {
   $('#secCap').textContent = c ? 'Clap' : 'Casquette'; $('#secTags').textContent = c ? 'Machiniste' : 'Filtres';
   $('#search').hidden = c;
 }
-function setMode(mode) { const changedMode = state.mode !== mode; state.mode = mode; applyMode(); layoutTags(); renderCaps(); renderCatalog(); renderSelection(); renderExport(); save(); if (changedMode) goView(mode === 'clap' ? 'front' : 'three'); }
-function setActiveClap(z) { state.clap.active = z; for (const s of CLAP_SIZES_) claps[s].ring.visible = shownClaps().length > 1 && state.clap.on[s] && s === z; renderCaps(); renderCatalog(); renderSelection(); save(); }
+function setMode(mode) { const changedMode = state.mode !== mode; state.mode = mode; applyMode(); layoutTags(); renderCaps(); renderCatalog(); renderExport(); save(); if (changedMode) goView(mode === 'clap' ? 'front' : 'three'); }
+function setActiveClap(z) { state.clap.active = z; for (const s of CLAP_SIZES_) claps[s].ring.visible = shownClaps().length > 1 && state.clap.on[s] && s === z; renderCaps(); renderCatalog(); save(); }
 function toggleClap(z, on) {
   if (!on) { const n = state.clap.slots[z].filter(Boolean).length; if (n && !confirm(`Retirer le ${sizeName(z).toLowerCase()} et ses ${n} tag(s) ?`)) return; state.clap.slots[z].fill(null); }
   state.clap.on[z] = on; state.clap.active = on ? z : CLAP_SIZES_.find(s => s !== z); setMode('clap'); goView('front');
@@ -252,7 +252,7 @@ $('#vPlate').onclick = () => { if (!state.plate.on) { state.plate.on = true; sta
 function setTarget(t) {
   state.target = t === 'plate' && state.plate.on ? 'plate' : 'cap'; save();
   if (plateOutline) plateOutline.visible = state.target === 'plate'; // la plaque seule s'illumine ; la casquette sélectionnée ne change pas d'aspect
-  renderCaps(); renderCatalog(); renderSelection(); renderExport();
+  renderCaps(); renderCatalog(); renderExport();
 }
 
 // ---------------- caméra ----------------
@@ -293,7 +293,7 @@ renderer.setAnimationLoop(() => {
 // ---------------- UI ----------------
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 3200); }
 
-function plateChanged(view) { buildPlate(); layoutTags(); renderCaps(); renderCatalog(); renderSelection(); renderExport(); save(); if (view) goView(view); }
+function plateChanged(view) { buildPlate(); layoutTags(); renderCaps(); renderCatalog(); renderExport(); save(); if (view) goView(view); }
 function setPlateSize(cols, rows) {
   const P = state.plate; const next = Array(cols * rows).fill(null), over = [];
   P.slots.forEach((id, i) => { if (!id) return; const r = Math.floor(i / P.cols), c = i % P.cols; if (r < rows && c < cols) next[r * cols + c] = id; else over.push(id); });
@@ -310,7 +310,7 @@ function renderCaps() {
   if (isClap()) {
     const both = shownClaps().length > 1;
     $('#plateBox').innerHTML = CLAP_SIZES_.map(z => { const { W, H } = clapDims(z); return state.clap.on[z]
-      ? `<div class="plate ${state.clap.active === z ? 'on tgt' : ''}"><button class="ptile" data-sel="${z}"><i class="ci"></i><span>${sizeName(z)}<small>${W.toFixed(0)} × ${H.toFixed(0)} mm · ${state.clap.slots[z].filter(Boolean).length} / ${CLAP_SLOTS} tags</small></span></button>${both ? `<button class="x" data-rm="${z}" title="Retirer">×</button>` : ''}</div>`
+      ? `<div class="plate ${state.clap.active === z ? 'on tgt' : ''}"><button class="ptile" data-sel="${z}"><i class="ci"></i><span>${sizeName(z)}<small>${W.toFixed(0)} × ${H.toFixed(0)} mm</small></span></button>${both ? `<button class="x" data-rm="${z}" title="Retirer">×</button>` : ''}</div>`
       : `<button class="ghost wide" data-add="${z}">+ Ajouter le ${sizeName(z).toLowerCase()}</button>`; }).join('');
     $('#plateBox').querySelectorAll('button').forEach(b => b.onclick = () => b.dataset.sel ? setActiveClap(b.dataset.sel) : b.dataset.add ? toggleClap(b.dataset.add, true) : toggleClap(b.dataset.rm, false));
     return; }
@@ -327,7 +327,7 @@ function renderCaps() {
 let query = '';
 const colorButtons = c => `<span class="cols"><button class="wd ${c.wood ? 'on' : ''}" data-k="wood" title="Wooden Tag : tags en bois, gravés sans relief (export SVG)"><i></i>Wood</button>${c.wood ? '' : `<button class="dot" data-k="plate" title="Couleur du fond (la plaque du tag)"><i style="background:${c.plate}"></i>Fond</button><button class="dot" data-k="text" title="Couleur de l'écriture"><i style="background:${c.text}"></i>Écriture</button>`}</span>`;
 function wireColors(el, f) {
-  el.querySelector('.wd').onclick = e => { e.stopPropagation(); state.fam[f].wood = !state.fam[f].wood; save(); layoutTags(); renderCatalog(); renderSelection(); renderExport(); };
+  el.querySelector('.wd').onclick = e => { e.stopPropagation(); state.fam[f].wood = !state.fam[f].wood; save(); layoutTags(); renderCatalog(); renderExport(); };
   el.querySelectorAll('.dot').forEach(d => d.onclick = e => { e.stopPropagation(); openPicker(d, f, d.dataset.k); });
 }
 function renderCatalog() {
@@ -367,38 +367,6 @@ function addTag(id) { const t = curTarget(), L = slotsOf(t), i = L.indexOf(null)
   if (i < 0) { toast(t === 'plate' ? `Plaque pleine : ${L.length} tags (${state.plate.cols} × ${state.plate.rows}). Agrandissez-la avec + / −` : `Zone pleine : ${MAX_TAGS} tags maximum (${PATCH.w} × ${PATCH.h} mm)`); return false; } L[i] = id; return true; }
 function removeTag(id, t = curTarget()) { const L = slotsOf(t), i = L.lastIndexOf(id); if (i >= 0) L[i] = null; }
 function toggleTag(id) { const t = curTarget(); if (countOf(id, t)) slotsOf(t).forEach((x, i, L) => { if (x === id) L[i] = null; }); else if (!addTag(id)) return; changed(); }
-function setQty(id, d, t) { if (d > 0) { if (t !== curTarget()) { state.target = t; } if (!addTag(id)) return; } else if (d === -99) slotsOf(t).forEach((x, i, L) => { if (x === id) L[i] = null; }); else removeTag(id, t); changed(); }
-$('#clear').onclick = () => { if (isClap()) CLAP_SIZES_.forEach(z => state.clap.slots[z].fill(null)); else { state.slots.fill(null); state.plate.slots.fill(null); } changed(); };
-
-function renderSelection() {
-  if (isClap()) {
-    const r = $('#selection'), shown = shownClaps(); let html = '';
-    $('#selCount').textContent = shown.map(z => `${slotsOf(z).filter(Boolean).length} / ${CLAP_SLOTS}`).join(' + ');
-    for (const z of shown) {
-      const names = CLAP_NAMES.filter(n => countOf(n, z));
-      if (shown.length > 1) html += `<div class="sgrp ${state.clap.active === z ? 'tgt' : ''}">${sizeName(z)}<small>${slotsOf(z).filter(Boolean).length} / ${CLAP_SLOTS}</small></div>`;
-      if (!names.length) { html += '<div class="empty">Aucun tag.</div>'; continue; }
-      html += names.map(n => { const c = state.fam['m:' + n]; return `<div class="sel"><span class="prev" style="background:${c.wood ? '#c99a62' : c.plate};color:${c.wood ? '#3a2112' : c.text}">Aa</span><span>${n}</span>
-        <span class="qty"><button data-d="-1" data-z="${z}" data-id="${n}">−</button>${countOf(n, z)}<button data-d="1" data-z="${z}" data-id="${n}">+</button></span><button class="x" data-d="0" data-z="${z}" data-id="${n}" title="Retirer">×</button></div>`; }).join('');
-    }
-    r.innerHTML = html;
-    r.querySelectorAll('button').forEach(b => b.onclick = () => { const n = b.dataset.id, z = b.dataset.z, d = +b.dataset.d, L = slotsOf(z); if (d > 0) clapAdd(n, z); else if (d < 0) removeTag(n, z); else L.forEach((x, i) => { if (x === n) L[i] = null; }); changed(); });
-    return;
-  }
-  const T = state.plate.on ? ['cap', 'plate'] : ['cap'];
-  $('#selCount').textContent = state.plate.on ? `${total()} / ${MAX_TAGS} + ${totalPlate()} / ${maxOf('plate')}` : `${total()} / ${MAX_TAGS}`;
-  const r = $('#selection'); let html = '';
-  for (const t of T) {
-    const ids = [...new Set(slotsOf(t).filter(Boolean))];
-    if (T.length > 1) html += `<div class="sgrp ${curTarget() === t ? 'tgt' : ''}">${t === 'cap' ? 'Casquette' : 'Plaque noire'}<small>${slotsOf(t).filter(Boolean).length} / ${maxOf(t)}</small></div>`;
-    if (!ids.length) { html += '<div class="empty">' + (t === 'cap' && T.length === 1 ? 'Aucun tag. Ouvrez une famille et cliquez sur les filtres.' : 'Aucun tag.') + '</div>'; continue; }
-    html += ids.map(id => { const tg = TAG_BY_ID[id], c = state.fam[tg.family];
-      return `<div class="sel"><span class="prev" style="background:${c.wood ? '#c99a62' : c.plate};color:${c.wood ? '#3a2112' : c.text}">Aa</span><span>${disp(tg.id)}</span>
-      <span class="qty"><button data-d="-1" data-t="${t}" data-id="${tg.id}">−</button>${countOf(id, t)}<button data-d="1" data-t="${t}" data-id="${tg.id}">+</button></span><button class="x" data-d="-99" data-t="${t}" data-id="${tg.id}" title="Retirer">×</button></div>`; }).join('');
-  }
-  r.innerHTML = html;
-  r.querySelectorAll('button').forEach(b => b.onclick = () => setQty(b.dataset.id, +b.dataset.d, b.dataset.t));
-}
 
 function currentPlan() {
   const list = isClap() ? shownClaps().flatMap(z => clapInstances(z).map(x => x.tag)) : [...instances(), ...plateInstances()].map(x => x.tag);
@@ -409,17 +377,15 @@ function currentPlan() {
 }
 function renderExport() {
   const plan = currentPlan();
-  $('#filaments').innerHTML = plan.filaments.map((h, i) => `<div><i style="background:${h}"></i>Extrudeur ${i + 1} : ${colorName(h)}</div>`).join('') || '<div class="empty">Choisissez des tags pour préparer l\'export.</div>';
   const hint = $('#exportHint');
   const n3 = plan.list3d.length, nw = plan.listWood.length, pl = state.plate.on && !isClap();
-  $('#filaments').style.display = n3 || pl ? '' : 'none';
   if (plan.merged.length) { hint.className = 'hint warn'; hint.textContent = `L'imprimante a 4 extrudeurs : ${plan.merged.length} couleur(s) peu utilisée(s) seront remplacées par la plus proche (${plan.merged.map(m => colorName(m.from) + ' → ' + colorName(m.to)).join(', ')}).`; }
   else { hint.className = 'hint'; hint.textContent = 'Un .zip protégé par mot de passe contient ' + (nw ? `${n3 || pl ? 'le 3MF (' + n3 + ' tag' + (n3 > 1 ? 's' : '') + (pl ? ' + plaque' : '') + ' en couleur) et ' : ''}le SVG (${nw} tag${nw > 1 ? 's' : ''} en bois gravé).` : 'le 3MF (tags à plat sur le plateau 270 × 270 mm, pour Snapmaker Orca).'); }
   $('#export3mf').textContent = 'Exporter (.zip protégé)';
   $('#export3mf').disabled = !(n3 || nw || pl);
 }
 
-function changed() { save(); layoutTags(); renderCaps(); renderCatalog(); renderSelection(); renderExport(); }
+function changed() { save(); layoutTags(); renderCaps(); renderCatalog(); renderExport(); }
 
 // ---------------- sélecteur de couleur ----------------
 const pop = $('#pop'); let lastEdited = null;
@@ -428,7 +394,7 @@ function openPicker(anchor, fam, k) {
   pop.innerHTML = `<div class="t">${fam.replace(/^m:/, '')} — ${k === 'plate' ? 'couleur du tag' : 'couleur de l\'écriture'}</div>
     <div class="g">${PRESETS.map(([n, h]) => `<button title="${n}" data-h="${h}" class="${h.toLowerCase() === cur.toLowerCase() ? 'on' : ''}" style="background:${h}"></button>`).join('')}</div>
     <div class="cust"><span>Perso</span><input type="color" value="${cur}"></div>`;
-  const set = h => { state.fam[fam][k] = h; lastEdited = fam; save(); refreshColors(); renderCatalog(); renderSelection(); renderExport(); };
+  const set = h => { state.fam[fam][k] = h; lastEdited = fam; save(); refreshColors(); renderCatalog(); renderExport(); };
   pop.querySelectorAll('.g button').forEach(b => b.onclick = () => { set(b.dataset.h); pop.hidden = true; });
   pop.querySelector('input').oninput = e => set(e.target.value);
   pop.hidden = false; const r = anchor.getBoundingClientRect();
@@ -495,7 +461,7 @@ addEventListener('fullscreenchange', () => setTimeout(resize, 60));
 // ---------------- démarrage ----------------
 (async function init() {
   await Promise.all([loadTagData(), loadEnv(), cap.ready]);
-  resize(); refreshColors(); buildPlate(); applyMode(); renderCaps(); layoutTags(); renderCatalog(); renderSelection(); renderExport(); goView('three', true);
+  resize(); refreshColors(); buildPlate(); applyMode(); renderCaps(); layoutTags(); renderCatalog(); renderExport(); goView('three', true);
   $('#loading').classList.add('done');
   window.__app = { state, scene, camera, controls, goView, slotFrames, renderer, setTarget };
 })();
